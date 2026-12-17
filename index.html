@@ -1,0 +1,1808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QueryWise — race the fixes for your slow SQL</title>
+<meta name="claude:search" content="QueryWise is a SQL performance analyzer that runs a real PostgreSQL database inside the browser. Visitors paste a SELECT query or load their own tables, and QueryWise races competing index and rewrite fixes on a live timing board, verifies results and recommends the winner. It also has a workload impact calculator and a live regression check demo. Deep blue race-lane bands with white cards; like a query optimizer or database benchmarking tool.">
+<meta name="description" content="Paste a slow PostgreSQL query and watch competing fixes race. QueryWise runs PostgreSQL in your browser, benchmarks every index and rewrite, checks the results match, and recommends the fix that wins.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--deep:#0C2255;--deep2:#163274;--paper:#F2F5FA;--white:#fff;--ink:#0E1B33;--ink2:#4A5874;--rule:#D6DDE8;--rule2:#E8EDF4;
+  --win:#14B88E;--wintx:#08745A;--fin:#3B74E0;--base:#8B97AD;--slow:#EF5B32;--slowtx:#B83A12;--mint:#7CF0CF;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;--sans:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16.5px/1.6 var(--sans);overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+:focus-visible{outline:3px solid var(--fin);outline-offset:2px;border-radius:4px}
+h1,h2,h3{margin:0;line-height:1.06;letter-spacing:-.015em}
+h2{font-stretch:118%;font-weight:780;font-size:clamp(30px,3.6vw,46px)}
+h3{font-stretch:106%;font-weight:700;font-size:19px}
+p{margin:0 0 1em}
+code,pre,textarea.code{font-family:var(--mono)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+.lede{font-size:19px;max-width:62ch}
+.small{font-size:14px}
+button{font:inherit}
+</style>
+</head>
+<body>
+
+<!-- ================= HEADER + HERO ================= -->
+<style>
+.band{background:var(--deep);color:#fff;
+  background-image:repeating-linear-gradient(180deg,transparent 0 55px,rgba(255,255,255,.055) 55px 57px)}
+.top{position:sticky;top:0;z-index:20;background:rgba(12,34,85,.96);border-bottom:1px solid rgba(255,255,255,.1)}
+.top .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:800;font-stretch:125%;font-size:20px}
+.top nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.top nav a{color:#C9D5EE;text-decoration:none;font-size:15px;font-weight:500;padding:8px 12px;border-radius:8px}
+.top nav a:hover{color:#fff;background:rgba(255,255,255,.08)}
+.hero{padding:64px 0 0}
+.hero h1{font-stretch:125%;font-weight:820;font-size:clamp(38px,5.6vw,76px);letter-spacing:-.03em;color:#fff}
+.hero .lede{color:#C9D5EE;margin-top:22px}
+.hero-row{display:flex;gap:40px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+.hero-row>div:first-child{flex:1 1 0}
+.minirace{flex:0 0 320px;display:grid;gap:10px;padding-bottom:8px}
+.mr{display:grid;grid-template-columns:96px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13px;color:#C9D5EE}
+.mr i{height:10px;border-radius:5px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
+.mr i b{position:absolute;inset:0 auto 0 0;border-radius:5px;width:0;animation:grow 1.4s cubic-bezier(.16,.84,.24,1) forwards}
+.mr span:last-child{font-family:var(--mono);text-align:right;color:#fff}
+@keyframes grow{to{width:var(--w)}}
+.mr.w span:last-child{color:var(--mint)}
+@media (max-width:1100px){.minirace{display:none}}
+@media (max-width:760px){.top nav{display:none}}
+</style>
+<div class="band">
+  <header class="top">
+    <div class="wrap">
+      <a class="logo" href="#top" aria-label="QueryWise, back to top">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff"/>
+          <rect x="7" y="8.5" width="18" height="3.4" rx="1.7" fill="#8B97AD"/><rect x="7" y="14.3" width="11" height="3.4" rx="1.7" fill="#3B74E0"/><rect x="7" y="20.1" width="5" height="3.4" rx="1.7" fill="#14B88E"/></svg>
+        QueryWise</a>
+      <nav aria-label="Sections"><a href="#lab">Try it</a><a href="#how">How it works</a><a href="#impact">Workload impact</a><a href="#guard">Regression guard</a><a href="#inside">Under the hood</a></nav>
+    </div>
+  </header>
+  <section class="hero" id="top">
+    <div class="wrap">
+      <div class="hero-row">
+        <div>
+          <h1><span style="display:block">Describe it or paste it.</span><span style="display:block">Get the fast query.</span></h1>
+          <p class="lede">Tell QueryWise what you need in plain English, or paste a slow query. It writes optimized SQL, tells you exactly which indexes to add, and explains every choice. Want proof? It can race the fixes on a live PostgreSQL database in your browser and check that the results still match.</p>
+        </div>
+        <div class="minirace" aria-hidden="true">
+          <div class="mr"><span>Original</span><i><b style="--w:96%;background:#8B97AD"></b></i><span>69 ms</span></div>
+          <div class="mr"><span>One index</span><i><b style="--w:82%;background:#3B74E0;animation-delay:.15s"></b></i><span>20 ms</span></div>
+          <div class="mr w"><span>Both indexes</span><i><b style="--w:28%;background:#14B88E;animation-delay:.3s"></b></i><span>56 µs</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+<!-- ================= LAB ================= -->
+<style>
+.labwrap{padding:44px 0 0;margin-bottom:-1px}
+.lab{background:var(--white);color:var(--ink);border-radius:20px 20px 0 0;box-shadow:0 -1px 0 rgba(255,255,255,.2);padding:26px 26px 30px;scroll-margin-top:80px}
+.labhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.labhead h2{font-size:24px;font-stretch:112%}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;padding:6px 12px;border-radius:999px;background:var(--rule2);color:var(--ink2);margin-left:auto}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#C2CAD8}
+.pill.loading::before{background:#F0A030;animation:pulse 1s infinite alternate}
+.pill.ready{background:#E2F6EF;color:var(--wintx)}.pill.ready::before{background:var(--win)}
+.pill.error{background:#FDE7DF;color:var(--slowtx)}.pill.error::before{background:var(--slow)}
+@keyframes pulse{to{opacity:.3}}
+.labgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px}
+.editor{position:relative}
+textarea.code{width:100%;min-height:178px;resize:vertical;background:#0F1D3D;color:#E7EEFB;border:0;border-radius:14px;padding:18px 18px;font-size:14.5px;line-height:1.6;caret-color:var(--mint)}
+textarea.code::placeholder{color:#8EA0C4}
+textarea.code.sm{min-height:80px;font-size:13.5px}
+.examples{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+.examples span{font-size:14px;color:var(--ink2);align-self:center;margin-right:2px}
+.chip{border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:999px;padding:7px 13px;font-size:13.5px;cursor:pointer;min-height:36px}
+.chip:hover{border-color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.go{background:var(--win);color:#04281F;border:0;border-radius:12px;min-height:50px;padding:0 26px;font-weight:750;font-size:17px;font-stretch:110%;cursor:pointer;box-shadow:0 2px 0 #0B8B6A}
+.go:hover{background:#19C99B}
+.go:disabled{background:#B9E5D8;color:#3F6E62;cursor:wait;box-shadow:none}
+.ghost{background:transparent;border:1.5px solid var(--rule);color:var(--ink);border-radius:12px;min-height:50px;padding:0 18px;font-weight:600;cursor:pointer}
+.ghost:hover{border-color:var(--ink)}
+.actions label{font-size:14px;color:var(--ink2);display:flex;align-items:center;gap:8px}
+select{font:inherit;font-size:15px;border:1.5px solid var(--rule);border-radius:10px;padding:8px 10px;background:#fff;color:var(--ink);min-height:44px}
+details.own{margin-top:14px;border:1px solid var(--rule2);border-radius:12px;padding:0 14px}
+details.own summary{cursor:pointer;padding:12px 0;font-weight:600;font-size:15px}
+details.own label{display:block;font-size:13.5px;color:var(--ink2);margin:6px 0}
+details.own .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding-bottom:14px}
+.schema{background:var(--paper);border-radius:14px;padding:16px;font-size:14px;max-height:420px;overflow:auto}
+.schema h3{font-size:16px;margin-bottom:4px}
+.tbl{border-top:1px solid var(--rule);padding:10px 0}
+.tbl:first-of-type{border-top:0}
+.tbl b{font-family:var(--mono);font-size:13.5px}
+.tbl .n{color:var(--ink2);font-size:12.5px;margin-left:6px}
+.cols{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.cols button{font:500 12px var(--mono);border:1px solid var(--rule);background:#fff;border-radius:6px;padding:3px 7px;cursor:pointer;color:var(--ink)}
+.cols button:hover{border-color:var(--fin);color:var(--fin)}
+.err{background:#FDECE6;border:1px solid #F4BFAA;color:#8A2A0B;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:15px}
+@media (max-width:980px){.labgrid{grid-template-columns:1fr}.schema{max-height:260px}details.own .row{grid-template-columns:1fr}}
+@media (max-width:600px){.lab{padding:18px 14px 22px;border-radius:16px 16px 0 0}}
+</style>
+  <div class="wrap labwrap">
+    <div class="lab" id="lab">
+      <div class="labhead">
+        <h2>Optimize your query</h2>
+        <span class="pill loading" id="dbpill" role="status">Loading QueryWise…</span>
+      </div>
+      <div class="modes" role="tablist" aria-label="How do you want to start?">
+        <button type="button" role="tab" id="m-scn" aria-selected="true" aria-controls="p-scn">Describe a scenario</button>
+        <button type="button" role="tab" id="m-sql" aria-selected="false" aria-controls="p-sql">Paste SQL</button>
+      </div>
+      <div class="labgrid">
+        <div>
+          <div id="p-scn" role="tabpanel" aria-labelledby="m-scn">
+            <label for="scn" class="small" style="color:var(--ink2);display:block;margin-bottom:6px">Describe what you need in plain English (Ctrl+Enter to build)</label>
+            <textarea id="scn" class="scn" spellcheck="true" placeholder="e.g. customers from India who spent more than 1000 in the last 90 days"></textarea>
+            <div class="examples" id="scnex" role="group" aria-label="Example scenarios"><span>Try:</span></div>
+            <details class="own" id="aibox">
+              <summary>AI mode (optional): understands any wording with your own API key</summary>
+              <div class="row">
+                <div><label for="ai-provider">Provider</label><select id="ai-provider" style="width:100%"><option value="anthropic">Anthropic (Claude)</option><option value="openai">OpenAI</option></select></div>
+                <div><label for="ai-model">Model</label><input id="ai-model" class="txt" value="claude-sonnet-5-5" spellcheck="false"></div>
+              </div>
+              <label for="ai-key">API key: stays in this browser tab and is sent only to the provider you picked</label>
+              <input id="ai-key" class="txt" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key to switch AI mode on">
+              <p class="small" style="color:var(--ink2);margin:8px 0 14px">Leave the key empty to use QueryWise's built-in rules (free, works offline).</p>
+            </details>
+            <div class="actions">
+              <button class="go" id="build">Build optimized SQL</button>
+            </div>
+          </div>
+          <div id="p-sql" role="tabpanel" aria-labelledby="m-sql" hidden>
+          <div class="editor">
+            <label for="sql" class="small" style="color:var(--ink2);display:block;margin-bottom:6px">Paste your SELECT query (Ctrl+Enter to optimize)</label>
+            <textarea id="sql" class="code" spellcheck="false" placeholder="SELECT … FROM orders WHERE …"></textarea>
+          </div>
+          <div class="examples" id="examples" role="group" aria-label="Example queries"><span>Examples:</span></div>
+          <details class="own" id="ownfix">
+            <summary>Add your own fix to the race</summary>
+            <div class="row">
+              <div><label for="fix-sql">Rewritten query (optional)</label><textarea id="fix-sql" class="code sm" spellcheck="false" placeholder="SELECT … (must return the same rows)"></textarea></div>
+              <div><label for="fix-idx">Index to try (optional, one per line)</label><textarea id="fix-idx" class="code sm" spellcheck="false" placeholder="CREATE INDEX my_idx ON orders (status, created_at)"></textarea></div>
+            </div>
+          </details>
+          <div class="actions">
+            <button class="go" id="opt">Optimize my query</button>
+            <button class="ghost" id="go" disabled title="Benchmarks every fix on the live database">Prove it: race the fixes</button>
+            <label for="runs">Timed runs <select id="runs"><option>3</option><option selected>5</option><option>9</option><option>15</option></select></label>
+            <button class="ghost" id="copyrep" hidden>Copy report</button>
+          </div>
+          </div>
+          <div id="labmsg"></div>
+          <div id="optout" aria-live="polite"></div>
+        </div>
+        <aside class="schema" id="schema" aria-label="Database tables">
+          <h3>Tables</h3>
+          <p class="small" style="color:var(--ink2);margin:0 0 6px">A sample online shop. Click a column to insert it.</p>
+          <div id="tables"></div>
+          <details class="own" style="background:#fff">
+            <summary>Use your own tables</summary>
+            <label for="setup">Paste CREATE TABLE and INSERT statements. They run only on this page; reload to start over.</label>
+            <textarea id="setup" class="code sm" spellcheck="false" placeholder="CREATE TABLE books (id int primary key, title text, author text);
+INSERT INTO books SELECT g, 'Book ' || g, 'Author ' || (g % 500) FROM generate_series(1, 50000) g;
+ANALYZE books;"></textarea>
+            <div style="padding:10px 0 14px"><button class="ghost" id="runsetup" style="min-height:44px">Run setup SQL</button></div>
+          </details>
+        </aside>
+      </div>
+
+<!-- results -->
+<style>
+#results{margin-top:26px}
+#optout{margin-top:20px}
+.modes{display:inline-flex;background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:4px;margin:0 0 16px;gap:4px}
+.modes button{border:0;background:transparent;border-radius:9px;padding:9px 16px;font-weight:600;font-size:15px;color:var(--ink2);cursor:pointer;min-height:42px}
+.modes button[aria-selected=true]{background:var(--deep);color:#fff}
+textarea.scn{width:100%;min-height:110px;resize:vertical;border:2px solid var(--rule);border-radius:14px;padding:16px 18px;font:500 18px/1.5 var(--sans);color:var(--ink);background:#fff}
+textarea.scn:focus{border-color:var(--fin);outline:none}
+.txt{width:100%;font:14px var(--mono);border:1.5px solid var(--rule);border-radius:10px;padding:10px 12px;min-height:44px;color:var(--ink);background:#fff}
+.readlist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.readlist li{display:grid;grid-template-columns:minmax(0,190px) 22px minmax(0,1fr);gap:8px;font-size:14px;align-items:baseline}
+.readlist .ph{background:#FFF3C9;border-radius:6px;padding:1px 8px;font-weight:600;justify-self:start}
+.readlist code{font-size:12.5px;white-space:normal}
+.preview{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;margin-top:8px}
+.preview th,.preview td{padding:6px 10px;border-bottom:1px solid var(--rule2);text-align:left;white-space:nowrap}
+.preview th{font-weight:600;color:var(--ink2);background:#F6F8FB}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+@media (max-width:600px){.readlist li{grid-template-columns:1fr}.readlist li>span:nth-child(2){display:none}}
+.optcard{border:2px solid var(--win);border-radius:16px;overflow:clip}
+.opthead{background:#E8F7F2;padding:14px 18px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.opthead b{font-size:17px}
+.optbody{padding:16px 18px}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.cmp h4,.optbody h4{margin:0 0 6px;font-size:14px;color:var(--ink2);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.code-out{margin:0;background:#0F1D3D;color:#E7EEFB;border-radius:12px;padding:14px;font:13.5px/1.6 var(--mono);white-space:pre-wrap;overflow:auto}
+.code-out.after{box-shadow:0 0 0 2px var(--win) inset}
+.copy{font:600 12.5px var(--sans);border:1px solid var(--rule);background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;min-height:30px;color:var(--ink)}
+.copy:hover{border-color:var(--ink)}
+.changes{list-style:none;padding:0;margin:0}
+.changes li{padding:10px 0;border-top:1px solid var(--rule2);font-size:14.5px}
+.changes li:first-child{border-top:0}
+.changes b{display:block}
+.tag{font:600 11px var(--sans);padding:1px 8px;border-radius:999px;margin-left:6px;vertical-align:1px;background:#E2F6EF;color:var(--wintx)}
+.tag.idx{background:#DEE8FB;color:#1F4FA8}.tag.note{background:var(--rule2);color:var(--ink2)}
+.prove{margin-top:14px;font-size:14.5px;color:var(--ink2)}
+@media (max-width:760px){.cmp{grid-template-columns:1fr}}
+.board{display:grid;grid-template-columns:minmax(0,1fr) 340px;border:1px solid var(--rule);border-radius:16px;overflow:clip}
+.racecol{padding:18px 20px 16px}
+.racehead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.racehead b{font-size:17px}
+.progress{font-size:14px;color:var(--ink2)}
+.scale{position:relative;height:20px;margin:6px 0 0 calc(40px + 14px + 220px + 14px);margin-right:calc(88px + 14px);font:500 11.5px var(--mono);color:var(--ink2)}
+.scale span{position:absolute;transform:translateX(-50%)}
+.lane{display:grid;grid-template-columns:40px 220px minmax(0,1fr) 88px;gap:0 14px;align-items:center;width:100%;border:0;border-top:1px solid var(--rule2);
+  background:transparent;padding:10px 0;text-align:left;color:inherit;cursor:pointer}
+.lane:hover{background:#F7F9FC}
+.lane[aria-pressed=true]{background:#E8F7F2}
+.pos{font:820 21px var(--sans);font-stretch:125%;text-align:center;color:var(--ink2)}
+.lane.winner .pos{color:var(--wintx)}
+.who{font-size:14.5px;font-weight:600;line-height:1.25}
+.who small{display:block;font-weight:400;color:var(--ink2);font-size:12.5px;margin-top:2px}
+.track{position:relative;height:16px;border-radius:4px;background:#F1F4F8}
+.tick{position:absolute;top:-4px;bottom:-4px;width:1px;background:var(--rule)}
+.fill{position:absolute;left:0;top:2px;bottom:2px;width:0;border-radius:4px;background:var(--fin);transition:width 1s cubic-bezier(.16,.84,.24,1)}
+.lane.running .fill{width:18%!important;background:linear-gradient(90deg,#DCE6FA,#9DB8EE,#DCE6FA);background-size:200% 100%;animation:shim 1s linear infinite}
+@keyframes shim{to{background-position:-200% 0}}
+.lane.winner .fill{background:var(--win)}
+.lane.baseline .fill{background:var(--base)}
+.lane.no-improvement .fill{background:#F2A586}
+.lane.disqualified .fill,.lane.error .fill{background:repeating-linear-gradient(135deg,var(--slow) 0 6px,#F6A88E 6px 12px)}
+.time{font:600 14.5px var(--mono);text-align:right}
+.lane.winner .time{color:var(--wintx)}
+.verdict{display:flex;gap:18px;align-items:center;margin-top:14px;padding:16px 18px;border-radius:14px;background:#E8F7F2;border:1px solid #B7E7D8}
+.verdict.none{background:#FFF1EA;border-color:#F7CDB9}
+.verdict .x{font:820 44px/1 var(--sans);font-stretch:125%;color:var(--wintx);white-space:nowrap}
+.verdict.none .x{color:var(--slowtx);font-size:30px}
+.verdict b{font-size:16px}
+.detail{border-left:1px solid var(--rule);background:#FAFBFD;padding:18px 20px}
+.detail h3{font-size:18px;margin-bottom:8px}
+.st{display:inline-block;font:600 12px var(--sans);padding:3px 10px;border-radius:999px;background:var(--rule2);color:var(--ink2);margin:0 6px 10px 0}
+.st.winner,.st.match{background:var(--wintx);color:#fff}
+.st.finalist{background:#DEE8FB;color:#1F4FA8}
+.st.disqualified,.st.differs,.st.error{background:var(--slowtx);color:#fff}
+.st.no-improvement{background:#FDE5D9;color:#8A2A0B}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:12px 0}
+.nums div{font-size:12.5px;color:var(--ink2)}
+.nums b{display:block;font:600 17px var(--mono);color:var(--ink)}
+.detail ul{padding-left:18px;margin:6px 0 0;font-size:13.5px;color:var(--ink2)}
+.detail li{margin-bottom:5px}
+.detail pre{font-size:12px;background:#0F1D3D;color:#E7EEFB;border-radius:10px;padding:12px;overflow:auto;white-space:pre-wrap;margin:12px 0 0}
+.more{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px}
+.box{border:1px solid var(--rule);border-radius:14px;padding:16px 18px}
+.box h3{font-size:16px;margin-bottom:8px}
+.finding{padding:10px 0;border-top:1px solid var(--rule2);font-size:14px}
+.finding:first-of-type{border-top:0;padding-top:0}
+.finding b{display:block}
+.finding .fix{color:var(--wintx);margin-top:3px}
+.sev{font:600 11px var(--sans);padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:1px}
+.sev.high{background:#FDE5D9;color:#8A2A0B}.sev.medium{background:#FFF0D1;color:#7A4D00}.sev.low{background:var(--rule2);color:var(--ink2)}
+.plan{font:12.5px/1.5 var(--mono);overflow:auto}
+.node{padding:2px 0 2px 14px;border-left:1px dashed var(--rule);margin-left:4px}
+.plan>.node{border-left:0;margin-left:0;padding-left:0}
+.node .l{font-weight:600}.node .l.seq{color:var(--slowtx)}.node .l.idx{color:var(--wintx)}
+.node .m{color:var(--ink2)}
+.method{font-size:13.5px;color:var(--ink2);margin:14px 0 0;padding-left:18px}
+@media (max-width:1040px){.board{grid-template-columns:1fr}.detail{border-left:0;border-top:1px solid var(--rule)}.more{grid-template-columns:1fr}}
+@media (max-width:640px){
+  .lane{grid-template-columns:30px minmax(0,1fr) 74px;gap:6px 10px}
+  .lane .track{grid-column:2/4;grid-row:2}
+  .scale{display:none}
+  .verdict{flex-direction:column;align-items:flex-start;gap:6px}.verdict .x{font-size:34px}
+  .racecol{padding:14px}
+}
+</style>
+      <div id="results" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= HOW ================= -->
+<style>
+section.s{padding:96px 0}
+.white{background:#fff}
+.flow{list-style:none;padding:0;margin:48px 0 0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));counter-reset:s}
+.flow li{counter-increment:s;position:relative;padding-right:16px}
+.flow li::before{content:counter(s);display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:2px solid var(--ink);font:820 17px var(--sans);font-stretch:125%;background:#fff;position:relative;z-index:1;margin-bottom:14px}
+.flow li::after{content:"";position:absolute;top:20px;left:42px;right:0;height:2px;background:var(--rule)}
+.flow li:last-child::after{display:none}
+.flow li.key::before{background:var(--win);border-color:var(--win);color:#04281F}
+.flow h3{font-size:17px;margin-bottom:6px}
+.flow p{font-size:14.5px;color:var(--ink2);margin:0}
+@media (max-width:1000px){.flow{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 0}.flow li::after{display:none}}
+</style>
+<section class="s white" id="how">
+  <div class="wrap">
+    <h2>From a slow database to a verified fix</h2>
+    <p class="lede" style="margin-top:16px;color:var(--ink2)">Seven steps. The race is step five; the steps before it decide what is worth testing, the ones after keep the win.</p>
+    <ol class="flow">
+      <li><h3>Connect</h3><p>Point it at PostgreSQL, ideally a copy with realistic data. Analysis runs in read-only transactions.</p></li>
+      <li><h3>Discover</h3><p>Collect timings and call counts from pg_stat_statements, and execution plans from EXPLAIN ANALYZE.</p></li>
+      <li><h3>Prioritize</h3><p>Rank queries by the total time they cost, not by their single worst run.</p></li>
+      <li><h3>Diagnose</h3><p>Rules read the SQL and the plan: full scans, functions on columns, deep OFFSET, bad estimates, disk spills.</p></li>
+      <li class="key"><h3>Race the fixes</h3><p>Each candidate is built in its own transaction, timed under the same conditions, then rolled back.</p></li>
+      <li><h3>Pick the winner</h3><p>Different rows disqualify. Near-ties go to the fix that adds the least index storage.</p></li>
+      <li><h3>Guard it</h3><p>Save a baseline. A later check flags the query if it slows down and names the likely cause.</p></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================= IMPACT ================= -->
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:start;margin-top:44px}
+.calc{background:#fff;border:1px solid var(--rule);border-radius:18px;padding:22px}
+.q{padding:14px 0;border-top:1px solid var(--rule2)}.q:first-child{border-top:0;padding-top:0}
+.qh{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.qh b{font-size:16px}
+.ctrl{display:grid;grid-template-columns:120px minmax(0,1fr) 92px;align-items:center;gap:12px;margin-top:10px;font-size:14px;color:var(--ink2)}
+.ctrl output{font:600 14px var(--mono);color:var(--ink);text-align:right}
+input[type=range]{width:100%;accent-color:var(--deep);min-height:28px}
+.tot{display:grid;grid-template-columns:80px minmax(0,1fr) 110px;gap:12px;align-items:center;margin:8px 0;font-size:14px}
+.tot .bar{height:16px;background:var(--rule2);border-radius:4px;overflow:hidden}
+.tot .bar div{height:100%;background:var(--fin);width:0;transition:width .35s}
+.tot.first .bar div{background:var(--slow)}
+.tot output{font:600 14px var(--mono);text-align:right}
+.callout{margin:12px 0 0;font-weight:650;font-size:17px}
+.stack{display:flex;height:40px;border-radius:8px;overflow:hidden;margin-top:12px}
+.stack div{height:100%}
+.wl{width:100%;border-collapse:separate;border-spacing:0;margin-top:16px;font-size:14px}
+.wl th,.wl td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--rule);vertical-align:top}
+.wl th{font-weight:600;color:var(--ink2);font-size:13px}
+.wl td.n{text-align:right;font-family:var(--mono);white-space:nowrap}
+.wl .sql{font-family:var(--mono);font-size:12.5px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px}
+@media (max-width:960px){.two{grid-template-columns:1fr;gap:40px}}
+@media (max-width:600px){.ctrl{grid-template-columns:1fr 92px}.ctrl input{grid-column:1/-1;grid-row:2}.tot{grid-template-columns:64px minmax(0,1fr) 104px}.wl .hide{display:none}}
+</style>
+<section class="s" id="impact">
+  <div class="wrap">
+    <h2>Fix the query that costs the most, not the one that looks worst</h2>
+    <div class="two">
+      <div>
+        <p class="lede" style="color:var(--ink2)">A 2-second report that runs once a day is easy to spot and barely matters. A 100 ms lookup that runs ten thousand times quietly eats your database. QueryWise ranks queries by their share of total time. Try it:</p>
+        <div class="calc">
+          <div class="q"><div class="qh"><b>Query A</b><span class="small" style="color:var(--ink2)">a frequent lookup</span></div>
+            <div class="ctrl"><label for="a-ms">Time per call</label><input id="a-ms" type="range" min="0" max="100" value="67"><output id="a-ms-o"></output></div>
+            <div class="ctrl"><label for="a-n">Calls per day</label><input id="a-n" type="range" min="0" max="100" value="80"><output id="a-n-o"></output></div></div>
+          <div class="q"><div class="qh"><b>Query B</b><span class="small" style="color:var(--ink2)">a heavy report</span></div>
+            <div class="ctrl"><label for="b-ms">Time per call</label><input id="b-ms" type="range" min="0" max="100" value="96"><output id="b-ms-o"></output></div>
+            <div class="ctrl"><label for="b-n">Calls per day</label><input id="b-n" type="range" min="0" max="100" value="0"><output id="b-n-o"></output></div></div>
+          <div style="border-top:1px solid var(--rule2);padding-top:14px;margin-top:6px" aria-live="polite">
+            <div class="tot" id="tot-a"><span>Query A</span><div class="bar"><div></div></div><output></output></div>
+            <div class="tot" id="tot-b"><span>Query B</span><div class="bar"><div></div></div><output></output></div>
+            <p class="callout" id="callout"></p>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h3>A recorded workload</h3>
+        <p class="small" style="color:var(--ink2);margin-top:6px">Measured with QueryWise's full app on a larger copy of the shop (500,000 orders), from pg_stat_statements. Each colour is one query shape's share of total database time.</p>
+        <div class="stack" id="wl-stack" role="img"></div>
+        <table class="wl" id="wl-table"></table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= GUARD (live) ================= -->
+<style>
+.band2{background:var(--deep);color:#fff;background-image:repeating-linear-gradient(180deg,transparent 0 55px,rgba(255,255,255,.05) 55px 57px)}
+.band2 .lede{color:#C9D5EE}
+.guard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;margin-top:44px;align-items:start}
+.gcard{background:#fff;color:var(--ink);border-radius:18px;padding:22px}
+.steps{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px;counter-reset:g}
+.steps li{counter-increment:g;display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:center}
+.steps li::before{content:counter(g);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--rule2);font-weight:800;font-stretch:125%}
+.steps li.done::before{background:var(--win);color:#04281F;content:"✓"}
+.steps button{width:100%;text-align:left;border:1.5px solid var(--rule);background:#fff;border-radius:12px;padding:12px 14px;min-height:48px;cursor:pointer;font-weight:600;color:var(--ink)}
+.steps button:hover:not(:disabled){border-color:var(--ink)}
+.steps button:disabled{color:#98A3B8;cursor:not-allowed}
+.gbar{display:grid;grid-template-columns:100px minmax(0,1fr) 84px;gap:12px;align-items:center;margin:12px 0;font-size:14px}
+.gbar .t{height:18px;background:var(--rule2);border-radius:4px;overflow:hidden}
+.gbar .t div{height:100%;width:0;background:var(--win);transition:width .9s cubic-bezier(.16,.84,.24,1)}
+.gbar.now .t div{background:var(--slow)}
+.gbar output{font:600 14px var(--mono);text-align:right}
+.term{background:#07142F;color:#DCE5F5;border-radius:18px;padding:20px 22px;font:13.5px/1.7 var(--mono);min-height:330px;white-space:pre-wrap;margin:0;border:1px solid rgba(255,255,255,.12)}
+.term .ok{color:var(--mint)}.term .bad{color:#FF9C78}.term .dim{color:#8EA0C4}
+@media (max-width:960px){.guard{grid-template-columns:1fr}}
+</style>
+<section class="s band2" id="guard">
+  <div class="wrap">
+    <h2>Catch the slowdown before your users do</h2>
+    <p class="lede" style="margin-top:16px">Save a baseline for the queries that matter. After a migration or a deploy, QueryWise measures them again, compares the plan and names the likely cause. In CI the check fails the build. This demo runs for real on the database in your browser.</p>
+    <div class="guard">
+      <div class="gcard">
+        <h3>Customer orders page</h3>
+        <p class="small" style="color:var(--ink2);margin:6px 0 0"><code>SELECT id, status, total FROM orders WHERE customer_id = 4242</code></p>
+        <ol class="steps">
+          <li id="gs1"><button id="g1" disabled>Add an index and save a baseline</button></li>
+          <li id="gs2"><button id="g2" disabled>Deploy a migration that drops the index</button></li>
+          <li id="gs3"><button id="g3" disabled>Check for regressions</button></li>
+        </ol>
+        <div class="gbar"><span>Baseline</span><div class="t"><div id="gb"></div></div><output id="gbo">—</output></div>
+        <div class="gbar now"><span>Now</span><div class="t"><div id="gn"></div></div><output id="gno">—</output></div>
+        <button class="ghost" id="g0" style="min-height:44px;margin-top:6px">Start over</button>
+      </div>
+      <pre class="term" id="term" aria-live="polite"><span class="dim">Waiting for the database to start…</span></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ================= VS ================= -->
+<style>
+.vs{width:100%;border-collapse:separate;border-spacing:0;margin-top:36px;background:#fff;border:1px solid var(--rule);border-radius:16px;overflow:clip}
+.vs th,.vs td{padding:16px 20px;text-align:left;border-bottom:1px solid var(--rule2);font-size:16px;vertical-align:top}
+.vs thead th{font-size:15px;background:#F6F8FB}
+.vs tbody tr:last-child th,.vs tbody tr:last-child td{border-bottom:0}
+.vs th[scope=row]{font-weight:650}
+.vs td.g{color:var(--ink2)}.vs td.w{font-weight:550}
+.scroll{overflow-x:auto}
+</style>
+<section class="s white" id="vs">
+  <div class="wrap">
+    <h2>Why not just ask a chatbot?</h2>
+    <p class="lede" style="margin-top:16px;color:var(--ink2)">A language model can suggest an index. It can't tell you whether that index helps on your data, whether a rewrite still returns the same rows, or what the fix costs to keep.</p>
+    <div class="scroll">
+    <table class="vs">
+      <thead><tr><th scope="col" style="width:20%">Question</th><th scope="col" style="width:38%">A chatbot alone</th><th scope="col" style="width:42%">QueryWise</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Which fix?</th><td class="g">Suggests one plausible fix</td><td class="w">Races several fixes and ranks them by measured time</td></tr>
+        <tr><th scope="row">Is it right?</th><td class="g">Explains why it should work</td><td class="w">Compares the result rows and disqualifies any fix that changes them</td></tr>
+        <tr><th scope="row">Evidence</th><td class="g">General knowledge about SQL</td><td class="w">Your execution plans, your data, repeated runs with median and p95</td></tr>
+        <tr><th scope="row">What first?</th><td class="g">Whatever you paste in</td><td class="w">Ranks queries by their share of total database time</td></tr>
+        <tr><th scope="row">Cost</th><td class="g">Rarely mentioned</td><td class="w">Measures index size and build time, flags write overhead and overlapping indexes</td></tr>
+        <tr><th scope="row">Next month</th><td class="g">Doesn't watch your database</td><td class="w">Re-checks baselines and explains regressions</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= INSIDE ================= -->
+<style>
+.inside{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;margin-top:40px}
+.stacklist{list-style:none;padding:0;margin:0}
+.stacklist li{display:grid;grid-template-columns:140px minmax(0,1fr);gap:14px;padding:12px 0;border-top:1px solid var(--rule);font-size:15.5px}
+.stacklist b{font-weight:650}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fact{background:#fff;border:1px solid var(--rule);border-radius:16px;padding:18px}
+.fact b{display:block;font:820 34px/1.1 var(--sans);font-stretch:120%;color:var(--deep)}
+.fact span{font-size:14.5px;color:var(--ink2)}
+footer{background:var(--deep);color:#C9D5EE;padding:36px 0;font-size:14.5px}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media (max-width:900px){.inside{grid-template-columns:1fr}.stacklist li{grid-template-columns:1fr;gap:2px}}
+</style>
+<section class="s" id="inside">
+  <div class="wrap">
+    <h2>Under the hood</h2>
+    <div class="inside">
+      <div>
+        <p class="lede" style="color:var(--ink2)">Everything on this page runs in your browser. PostgreSQL 17 is compiled to WebAssembly, the sample shop is generated on load, and the QueryWise engine reads real EXPLAIN ANALYZE output. Your SQL never leaves this page.</p>
+        <ul class="stacklist">
+          <li><b>PostgreSQL 17</b><span>Real planner, real EXPLAIN ANALYZE, transactional index builds (via PGlite)</span></li>
+          <li><b>18 rules</b><span>11 on the SQL text, 7 on the execution plan</span></li>
+          <li><b>Rewrites</b><span>date() to range, NOT IN to NOT EXISTS, trigram index for LIKE '%…'</span></li>
+          <li><b>Full version</b><span>Python, FastAPI and PostgreSQL server app that connects to your own database, ranks the workload from pg_stat_statements and runs the regression check in CI</span></li>
+        </ul>
+      </div>
+      <div class="facts">
+        <div class="fact"><b>14,760×</b><span>faster: deep OFFSET replaced by keyset pagination</span></div>
+        <div class="fact"><b>8,186×</b><span>faster: correlated subquery fixed with one index</span></div>
+        <div class="fact"><b>2,998×</b><span>faster: expression index for lower(email)</span></div>
+        <div class="fact"><b>1 rejected</b><span>the popular NOT EXISTS rewrite measured slower, so it was not recommended</span></div>
+      </div>
+    </div>
+    <p class="small" style="color:var(--ink2);margin-top:22px">Speedups above were recorded by the full app on a 2-million-row copy of the shop. Results on this page come from a smaller copy in your browser, so absolute times differ.</p>
+  </div>
+</section>
+
+<footer><div class="wrap"><span>QueryWise — a SQL performance analyzer.</span><span>PostgreSQL in the browser powered by PGlite.</span></div></footer>
+
+<script type="module">
+{
+const PGLITE = "./pglite/index.js";
+const SEED = "-- QueryWise sample database: a small online shop.\n-- Only primary keys are indexed on purpose. Foreign keys in PostgreSQL do NOT\n-- get an index automatically, so joins and filters on them start out slow.\n\n\nCREATE TABLE customers (\n    id          integer PRIMARY KEY,\n    email       text        NOT NULL,\n    full_name   text        NOT NULL,\n    country     text        NOT NULL,\n    created_at  timestamptz NOT NULL\n);\n\nCREATE TABLE products (\n    id        integer PRIMARY KEY,\n    name      text          NOT NULL,\n    category  text          NOT NULL,\n    price     numeric(10,2) NOT NULL\n);\n\nCREATE TABLE orders (\n    id           integer PRIMARY KEY,\n    customer_id  integer       NOT NULL,\n    status       text          NOT NULL,\n    created_at   timestamptz   NOT NULL,\n    total        numeric(12,2) NOT NULL\n);\n\nCREATE TABLE order_items (\n    id          bigint PRIMARY KEY,\n    order_id    integer       NOT NULL,\n    product_id  integer       NOT NULL,\n    quantity    integer       NOT NULL,\n    unit_price  numeric(10,2) NOT NULL\n);\n-- Fills the shop schema with synthetic data. 20000, 2000,\n-- 100000 and 300000 are replaced by scripts/seed.py according to --scale.\nSELECT setseed(0.42);\n\nINSERT INTO customers (id, email, full_name, country, created_at)\nSELECT g,\n       'user' || g || '@' || (ARRAY['gmail.com','yahoo.com','outlook.com','example.org'])[1 + g % 4],\n       (ARRAY['Asha','Ravi','Mei','Lucas','Sara','Omar','Ana','Kenji','Priya','Liam'])[1 + g % 10]\n         || ' ' ||\n       (ARRAY['Sharma','Chen','Silva','Khan','Smith','Tanaka','Garcia','Iyer','Brown','Kim'])[1 + (g / 10) % 10],\n       (ARRAY['IN','US','BR','JP','DE','GB','FR','CA','AU','SG'])[1 + floor(random() * 10)::int],\n       now() - (random() * interval '1000 days')\nFROM generate_series(1, 20000) g;\n\nINSERT INTO products (id, name, category, price)\nSELECT g,\n       'Product ' || g,\n       (ARRAY['books','electronics','toys','garden','kitchen','sports','beauty','music'])[1 + g % 8],\n       round((5 + random() * 495)::numeric, 2)\nFROM generate_series(1, 2000) g;\n\nINSERT INTO orders (id, customer_id, status, created_at, total)\nSELECT g,\n       1 + floor(random() * 20000)::int,\n       CASE WHEN r < 0.80 THEN 'delivered'\n            WHEN r < 0.90 THEN 'shipped'\n            WHEN r < 0.97 THEN 'pending'\n            ELSE 'cancelled' END,\n       now() - (random() * interval '730 days'),\n       round((10 + random() * 990)::numeric, 2)\nFROM (SELECT g, random() AS r FROM generate_series(1, 100000) g) s;\n\nINSERT INTO order_items (id, order_id, product_id, quantity, unit_price)\nSELECT g,\n       1 + floor(random() * 100000)::int,\n       1 + floor(random() * 2000)::int,\n       1 + floor(random() * 4)::int,\n       round((5 + random() * 495)::numeric, 2)\nFROM generate_series(1, 300000) g;\n\n\nANALYZE customers;\nANALYZE products;\nANALYZE orders;\nANALYZE order_items;\n";
+const WORKLOAD = {"total_ms":13724.5,"queries":[{"query":"SELECT id, status, total, created_at FROM orders WHERE customer_id = $1 ORDER BY created_at DESC","calls":240,"mean_ms":27.847,"total_ms":6683.282,"impact_pct":48.7,"impact":"critical","tournament":{"id":9,"winner":"Index on shop.orders (customer_id)","winner_ms":0.015,"potential_saving_ms":6679.7}},{"query":"SELECT id, full_name FROM customers WHERE lower(email) = $1","calls":180,"mean_ms":25.488,"total_ms":4587.894,"impact_pct":33.4,"impact":"critical","tournament":{"id":11,"winner":"Index on shop.customers (lower(email))","winner_ms":0.007,"potential_saving_ms":4586.6}},{"query":"SELECT o.id, p.name, oi.quantity, oi.unit_price FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.id = $1","calls":36,"mean_ms":53.493,"total_ms":1925.755,"impact_pct":14.0,"impact":"high"},{"query":"SELECT c.id, c.full_name, (SELECT count(*) FROM orders o WHERE o.customer_id = c.id) AS n FROM customers c WHERE c.country = $1 LIMIT $2","calls":1,"mean_ms":365.658,"total_ms":365.658,"impact_pct":2.7,"impact":"low"},{"query":"SELECT date_trunc($1, created_at) AS m, sum(total) FROM orders WHERE status = $2 GROUP BY 1 ORDER BY 1","calls":1,"mean_ms":145.786,"total_ms":145.786,"impact_pct":1.1,"impact":"low"},{"query":"SELECT id, name, category, price FROM products WHERE id = $1","calls":1200,"mean_ms":0.013,"total_ms":16.129,"impact_pct":0.1,"impact":"low"},{"query":"SELECT $1 FROM pg_extension WHERE extname = $2","calls":1,"mean_ms":0.021,"total_ms":0.021,"impact_pct":0.0,"impact":"low"},{"query":"SELECT current_setting($1) AS libs","calls":1,"mean_ms":0.005,"total_ms":0.005,"impact_pct":0.0,"impact":"low"}]};
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fms = (v) => v == null ? "—" : v < 1 ? `${Math.max(1, Math.round(v * 1000))} µs` : v < 1000 ? `${v < 10 ? v.toFixed(1) : Math.round(v)} ms` : `${(v / 1000).toFixed(2)} s`;
+const fx = (v) => v == null ? "—" : v < 10 ? `${v.toFixed(1)}×` : `${Math.round(v).toLocaleString()}×`;
+const fmb = (b) => !b ? "none" : b < 1048576 ? `${Math.round(b / 1024)} kB` : `${(b / 1048576).toFixed(1)} MB`;
+const cls = (s) => String(s).replace(/\s+/g, "-");
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+/* ---------------------------------------------------------------- database */
+let db = null, chain = Promise.resolve();
+const withDb = (fn) => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
+const q = async (sql, params) => (await db.query(sql, params)).rows;
+const b64blob = (b64) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u]); };
+const pill = (state, text) => { const p = $("#dbpill"); p.className = "pill " + state; p.textContent = text; };
+
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`${what} took longer than ${ms / 1000} s`)), ms))]);
+async function boot() {
+  const t0 = performance.now();
+  let stage = "Loading PostgreSQL files (about 19 MB, first visit only)";
+  const timer = setInterval(() => pill("loading", `${stage}… ${Math.round((performance.now() - t0) / 1000)} s`), 1000);
+  pill("loading", stage + "…");
+  try {
+    const [{ PGlite }, data] = await withTimeout(Promise.all([import(PGLITE), import("./pglite/pglite-data.js")]), 90000, "Downloading PostgreSQL");
+    const fsBundle = b64blob(data.default);
+    stage = "Starting PostgreSQL in your browser"; pill("loading", stage + "…");
+    // Plain PostgreSQL, no extensions: extensions load through blob: links, which some browsers
+    // block in a way that makes start-up hang instead of failing.
+    const pg = new PGlite({ fsBundle });
+    await withTimeout(pg.waitReady, 60000, "Starting PostgreSQL");
+    db = pg;
+    stage = "Generating the sample shop: 422,000 rows"; pill("loading", stage + "…");
+    await tick();
+    const t1 = performance.now();
+    await db.exec(SEED);
+    await db.exec("SET statement_timeout = '30s'");
+    clearInterval(timer);
+    pill("ready", `Live benchmark ready · PostgreSQL 17 in your browser, started in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    $("#go").disabled = false;
+    $("#g1").disabled = false;
+    if (lastScn && $("#scn-run")) renderScenario(lastScn);
+    if ($("#provehint")) $("#provehint").innerHTML = "Want proof? <b>Prove it: race the fixes</b> benchmarks these on a live database in your browser and checks the results match.";
+    $("#term").innerHTML = `<span class="dim">Database ready. Start with step 1.</span>`;
+    loadSchema();
+  } catch (e) {
+    clearInterval(timer); db = null;
+    pill("error", "Live benchmark unavailable in this browser");
+    $("#labmsg").innerHTML = `<div class="err"><b>The optimizer works, but live benchmarking couldn't start in this browser.</b> (${esc(e.message || e)})<br>
+      Running it on your own computer? Start it with <code>python serve.py</code> in the website folder (not by double-clicking
+      <code>index.html</code>, and not with <code>python -m http.server</code>, which sends the wrong file types on Windows). Otherwise, reload the page
+      or try the latest Chrome or Edge.</div>`;
+  }
+}
+
+async function loadSchema() {
+  const rows = await withDb(() => q(`
+    SELECT c.relname AS t, GREATEST(c.reltuples, 0)::bigint AS n,
+           (SELECT count(*) FROM pg_index i WHERE i.indrelid = c.oid) AS ix,
+           ARRAY(SELECT a.attname FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum) AS cols
+    FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
+    WHERE c.relkind = 'r' AND s.nspname = 'public' ORDER BY c.relname`));
+  for (const r of rows) SCHEMA[r.t] = { cols: r.cols, pk: (SCHEMA[r.t] || {}).pk || ["id"], rows: Number(r.n) };
+  try { await withDb(() => describeOwnTables()); } catch (e) { console.warn("QueryWise: couldn't describe tables", e); }
+  $("#tables").innerHTML = rows.map((r) => `<div class="tbl"><b>${esc(r.t)}</b><span class="n">${Number(r.n).toLocaleString()} rows · ${r.ix} index${r.ix == 1 ? "" : "es"}</span>
+    <div class="cols">${r.cols.map((c) => `<button type="button" data-ins="${esc(c)}">${esc(c)}</button>`).join("")}</div></div>`).join("") || `<p class="small">No tables.</p>`;
+  document.querySelectorAll("[data-ins]").forEach((b) => b.onclick = () => insertAtCursor($("#sql"), b.dataset.ins));
+}
+function insertAtCursor(t, text) {
+  const s = t.selectionStart, e = t.selectionEnd;
+  t.value = t.value.slice(0, s) + text + t.value.slice(e);
+  t.focus(); t.selectionStart = t.selectionEnd = s + text.length;
+}
+
+/* ---------------------------------------------------------------- validation & SQL rules */
+class Rejected extends Error {}
+const mask = (sql) => sql.replace(/'(?:[^']|'')*'/g, "''");
+const stripComments = (sql) => sql.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+function validate(sql) {
+  const s = stripComments(sql).trim().replace(/;\s*$/, "");
+  if (!s) throw new Rejected("Type a query first.");
+  const m = mask(s);
+  if (m.includes(";")) throw new Rejected("Submit one statement at a time.");
+  if (!/^\s*(select|with)\b/i.test(m)) throw new Rejected("QueryWise analyzes SELECT queries. To create tables, use “Use your own tables”.");
+  if (/\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|copy|vacuum|into|call|do)\b/i.test(m)) throw new Rejected("Only read-only SELECT queries can be raced.");
+  return s;
+}
+function selectList(m) {          // text between the first SELECT and its FROM, at paren depth 0
+  let depth = 0; const low = m.toLowerCase();
+  for (let i = 0; i < low.length; i++) {
+    if (low[i] === "(") depth++; else if (low[i] === ")") depth--;
+    else if (depth === 0 && low.startsWith("from", i) && /\W/.test(low[i - 1] || " ") && /\W/.test(low[i + 4] || " ")) return m.slice(0, i);
+  }
+  return m;
+}
+function sqlFindings(sql) {
+  const m = mask(sql), F = [];
+  const add = (rule, severity, title, detail, fix) => F.push({ rule, severity, title, detail, fix, source: "SQL" });
+  const lw = sql.match(/([\w.]+)\s+i?like\s+'(%[^']*)'/i);
+  if (lw) add("leading_wildcard", "high", "LIKE pattern starts with a wildcard", `\`${lw[1]} LIKE '${lw[2]}'\` can't use a normal B-tree index, so every row is read.`, "Anchor the pattern ('abc%') or add a pg_trgm GIN index.");
+  const where = (m.split(/\bwhere\b/i).slice(1).join(" where "));
+  const fn = where.match(/\b(lower|upper|date|date_trunc|extract|coalesce|trim|substring|abs)\s*\(\s*(?:'[^']*'\s*,\s*)?([a-z_][\w.]*)\s*\)/i);
+  if (fn) add("non_sargable", "high", "Function on a filtered column", `\`${fn[0]}\` wraps \`${fn[2]}\`, so an index on \`${fn[2]}\` can't be used for this filter.`, `Rewrite so ${fn[2]} stands alone (a date range instead of date()), or create an expression index.`);
+  if (/order\s+by\s+random\s*\(\)/i.test(m)) add("order_by_random", "high", "ORDER BY random()", "PostgreSQL must read and sort the whole result to pick random rows.", "Use TABLESAMPLE or pick random ids from a known range.");
+  if (/not\s+in\s*\(\s*select/i.test(m)) add("not_in", "medium", "NOT IN (subquery)", "NOT IN returns nothing if the subquery yields a NULL, and it often can't become an efficient anti-join.", "Use NOT EXISTS (SELECT 1 … WHERE …).");
+  const off = m.match(/\boffset\s+(\d+)/i);
+  if (off && +off[1] >= 1000) add("large_offset", "medium", `OFFSET ${off[1]}`, "Every skipped row is still read and thrown away, so deep pages keep getting slower.", "Use keyset pagination: WHERE id > :last_id ORDER BY id LIMIT n.");
+  if (/\(\s*select\b/i.test(selectList(m))) add("correlated", "medium", "Subquery in the SELECT list", "A subquery per output row runs once for every row (N+1 inside the database).", "Join and group instead, or index the subquery's filter column.");
+  if (/^\s*select\s+(distinct\s+)?\*/i.test(m) || /,\s*\*\s*(,|\bfrom\b)/i.test(m)) add("select_star", "low", "SELECT * fetches every column", "Wider rows, no index-only scans, and silent breakage when the table changes.", "List only the columns you need.");
+  if (!/\bwhere\b/i.test(m) && !/\blimit\b/i.test(m) && !/\bgroup\s+by\b/i.test(m) && !/\b(count|sum|avg|min|max)\s*\(/i.test(m)) add("unbounded", "medium", "No WHERE and no LIMIT", "The query returns every row.", "Add a filter or a LIMIT.");
+  return F;
+}
+
+/* ---------------------------------------------------------------- plan rules */
+const FILTER_COL = /\(*(?:([a-z_][a-z0-9_]*)\.)?([a-z_][a-z0-9_]*)\)?(?:::[a-z ]+(?:\[\])?)?\s*(=\s*ANY|=|<=|>=|<|>|~~\*?)\s/gi;
+const IMMUTABLE = new Set(["lower", "upper", "abs", "md5", "btrim", "ltrim", "rtrim"]);
+const JOIN_COL = /([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)/gi;
+const KEYWORDS = new Set(["where", "join", "on", "order", "group", "limit", "left", "right", "inner", "full", "cross", "offset", "having", "union", "natural", "tablesample", "using"]);
+
+function* walk(n, underLimit = false) {
+  yield [n, underLimit];
+  const below = underLimit || n["Node Type"] === "Limit";
+  for (const c of n.Plans || []) yield* walk(c, below);
+}
+const actual = (n) => (n["Actual Rows"] || 0) * Math.max(n["Actual Loops"] || 1, 1);
+function label(n) {
+  let s = n["Node Type"];
+  if (n["Index Name"]) s += ` using ${n["Index Name"]}`;
+  if (n["Relation Name"]) s += ` on ${n["Relation Name"]}${n.Alias && n.Alias !== n["Relation Name"] ? " " + n.Alias : ""}`;
+  return s;
+}
+function simplify(n) {
+  return { label: label(n), type: n["Node Type"], est: n["Plan Rows"], act: n["Actual Rows"], loops: n["Actual Loops"],
+    cond: n.Filter || n["Index Cond"] || n["Hash Cond"] || n["Join Filter"] || n["Recheck Cond"], removed: n["Rows Removed by Filter"],
+    children: (n.Plans || []).map(simplify) };
+}
+function ddlFor(table, cols) {
+  const slug = cols.map((c) => c.replace(/\W+/g, "_").replace(/^_|_$/g, "")).join("_");
+  const name = `idx_${table}_${slug}`.slice(0, 63);
+  return `CREATE INDEX ${name} ON ${table} (${cols.map((c) => (c.includes("(") ? `(${c})` : c)).join(", ")})`;
+}
+function filterCols(text, table, alias) {
+  const eq = [], rng = [];
+  for (const m of text.matchAll(FILTER_COL)) {
+    let [all, tbl, col, op] = m;
+    if (tbl && tbl !== table && tbl !== alias) continue;
+    const rest = text.slice(m.index + all.length).trimStart();
+    if (op.startsWith("~~") && /^'[%_]/.test(rest)) continue;
+    if (all.trimStart().startsWith("(")) {
+      const pre = text.slice(0, m.index) + "(".repeat((all.match(/\(/g) || []).length);
+      const f = pre.match(/([a-z_][a-z0-9_]*)\(+$/i);
+      if (f) { if (!IMMUTABLE.has(f[1].toLowerCase())) continue; col = `${f[1].toLowerCase()}(${col})`; }
+    }
+    const isEq = op.replace(/\s/g, "").toUpperCase().startsWith("=");
+    if (!eq.includes(col) && !rng.includes(col)) (isEq ? eq : rng).push(col);
+  }
+  return [eq, rng];
+}
+function analyzePlan(doc) {
+  const root = doc.Plan, F = [], sugg = new Map(), seq = new Set(), used = new Set();
+  const add = (rule, severity, title, detail, fix) => F.push({ rule, severity, title, detail, fix, source: "plan" });
+  for (const [n, underLimit] of walk(root)) {
+    const t = n["Node Type"], rel = n["Relation Name"];
+    if (t === "Seq Scan" && rel) {
+      seq.add(rel);
+      const removed = (n["Rows Removed by Filter"] || 0) * Math.max(n["Actual Loops"] || 1, 1), kept = actual(n);
+      if (n.Filter && removed >= 500 && removed / Math.max(removed + kept, 1) >= 0.9) {
+        const pct = (100 * removed / (removed + kept)).toFixed(1);
+        add("seq_scan", "high", `Full table scan on ${rel}`, `Every row of ${rel} was read and ${Math.round(removed).toLocaleString()} (${pct}%) were thrown away by \`${n.Filter}\`.`, "An index on the filtered column lets PostgreSQL jump straight to the matching rows.");
+        const [eq, rng] = filterCols(n.Filter, rel, n.Alias), cols = [...eq, ...rng.slice(0, 1)];
+        if (cols.length) { const d = ddlFor(rel, cols); if (!sugg.has(d)) sugg.set(d, { table: rel, cols, ddl: d, reason: `Filter on ${rel} discards ${pct}% of rows` }); }
+      }
+    }
+    if (n["Index Name"]) used.add(n["Index Name"]);
+    const est = n["Plan Rows"], act = n["Actual Rows"];
+    if (est != null && act != null && (n["Actual Loops"] || 0) > 0 && !underLimit) {
+      const hi = Math.max(est, act), lo = Math.max(Math.min(est, act), 1);
+      if (hi >= 1000 && hi / lo >= 10) add("misestimate", "medium", `Row estimate off by ${Math.round(hi / lo).toLocaleString()}×`, `At ${label(n)} the planner expected ${est.toLocaleString()} rows and got ${act.toLocaleString()}.`, "Run ANALYZE; for related columns, CREATE STATISTICS helps.");
+    }
+    if (n["Sort Space Type"] === "Disk") add("sort_spill", "medium", "Sort spilled to disk", `${n["Sort Method"]} used ${n["Sort Space Used"]} kB of disk.`, "Index the ORDER BY columns or return fewer rows.");
+    if (t === "Hash" && (n["Hash Batches"] || 1) > 1) add("hash_spill", "medium", "Hash split into batches on disk", `${n["Hash Batches"]} batches.`, "Filter earlier or raise work_mem.");
+    if (t === "Hash Join" && n["Hash Cond"]) {
+      for (const ch of n.Plans || []) {
+        const scan = ch["Node Type"] === "Hash" ? (ch.Plans || [])[0] || {} : ch;
+        if (scan["Node Type"] !== "Seq Scan" || scan.Filter) continue;
+        const scanned = actual(scan);
+        if (scanned < 20000 || actual(n) > scanned * 0.01) continue;
+        const r = scan["Relation Name"], a = scan.Alias;
+        add("hash_join_scan", "high", `Join reads all of ${r} to use a few rows`, `${scanned.toLocaleString()} rows of ${r} were scanned and hashed, but the join produced ${actual(n).toLocaleString()}.`, "Index the join column so only matching rows are looked up.");
+        const cols = [...n["Hash Cond"].matchAll(JOIN_COL)].filter((m) => m[1] === r || m[1] === a).map((m) => m[2]);
+        if (cols.length) { const d = ddlFor(r, cols.slice(0, 1)); if (!sugg.has(d)) sugg.set(d, { table: r, cols: cols.slice(0, 1), ddl: d, reason: `Join on ${r}.${cols[0]} reads the whole table` }); }
+      }
+    }
+    if (t === "Nested Loop") {
+      const inner = (n.Plans || [])[1];
+      if (inner && inner["Node Type"] === "Seq Scan" && (inner["Actual Loops"] || 0) >= 100) add("nested_seq", "high", `Nested loop re-scans ${inner["Relation Name"]}`, `The inner table was read in full ${inner["Actual Loops"].toLocaleString()} times.`, "Index the inner table's join column.");
+    }
+    if (t === "Aggregate" || t === "Seq Scan") {
+      const sub = n["Subplan Name"];
+      if (sub && t === "Aggregate" && (n["Actual Loops"] || 0) >= 50) add("subplan", "high", "Subquery ran once per row", `${sub} executed ${n["Actual Loops"].toLocaleString()} times.`, "Index the subquery's filter column, or rewrite it as a join.");
+    }
+  }
+  return { ms: doc["Execution Time"], cost: root["Total Cost"], rows: root["Actual Rows"], seq: [...seq], used: [...used], tree: simplify(root), findings: F, suggestions: [...sugg.values()] };
+}
+
+/* ---------------------------------------------------------------- rewrites */
+function outerTable(sql) {
+  const m = mask(sql).match(/\bfrom\s+([a-z_][\w.]*)(?:\s+(?:as\s+)?([a-z_]\w*))?/i);
+  if (!m) return null;
+  const alias = m[2] && !KEYWORDS.has(m[2].toLowerCase()) ? m[2] : null;
+  return { table: m[1], ref: alias || m[1] };
+}
+function rewrites(sql) {
+  const out = [];
+  const d = /\bdate\s*\(\s*([a-z_][\w.]*)\s*\)\s*=\s*('[^']*'(?:::date)?|current_date(?:\s*[-+]\s*\d+)?|\$\d+)/i;
+  const dm = sql.match(d);
+  if (dm) {
+    const col = dm[1], day = `(${dm[2]})::date`;
+    out.push({ title: `Range instead of date(${col})`, sql: sql.replace(d, `(${col} >= ${day} AND ${col} < ${day} + 1)`), setup: [], why: `Comparing ${col} against a one-day range lets an index on ${col} be used.` });
+  }
+  const ni = /([a-z_][\w.]*)\s+not\s+in\s*\(\s*select\s+([a-z_][\w.]*)\s+from\s+([a-z_]\w*)(?:\s+(?:as\s+)?(?!where\b)([a-z_]\w*))?(?:\s+where\s+([^()]*?))?\s*\)/i;
+  const nm = sql.match(ni), ot = outerTable(sql);
+  if (nm && ot && !/\bjoin\b/i.test(mask(sql).split(/\bwhere\b/i)[0])) {
+    const [, outerCol, innerCol, innerTable, innerAlias, cond] = nm;
+    const iref = innerAlias || innerTable;
+    if (iref !== ot.ref) {
+      const oc = outerCol.includes(".") ? outerCol : `${ot.ref}.${outerCol}`, ic = innerCol.includes(".") ? innerCol : `${iref}.${innerCol}`;
+      const where = (cond ? `${cond} AND ` : "") + `${ic} = ${oc}`;
+      out.push({ title: "NOT EXISTS instead of NOT IN", sql: sql.replace(ni, `NOT EXISTS (SELECT 1 FROM ${innerTable}${innerAlias ? " " + innerAlias : ""} WHERE ${where})`), setup: [], why: "NOT EXISTS becomes an anti-join and treats NULLs correctly. If the column can be NULL, NOT IN returns no rows, so the result check may show a difference." });
+    }
+  }
+  const lw = sql.match(/([a-z_][\w.]*)\s+(i?like)\s+'%[^']*'/i);
+  if (lw && ot) {
+    const col = lw[1].split(".").pop(), name = `idx_${ot.table}_${col}_trgm`.slice(0, 63);
+    out.push({ title: `Trigram index on ${ot.table}.${col}`, sql, setup: ["CREATE EXTENSION IF NOT EXISTS pg_trgm", `CREATE INDEX ${name} ON ${ot.table} USING gin (${col} gin_trgm_ops)`], why: "A pg_trgm GIN index can serve LIKE '%…' searches that a B-tree index can't.", kind: "index" });
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------- tournament */
+const idxName = (s) => (s.match(/create\s+(?:unique\s+)?index\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?([a-z_]\w*)\s+on\s+([a-z_][\w.]*)/i) || []);
+const isExt = (s) => /^\s*create\s+extension/i.test(s);
+function validateSetup(s) {
+  const t = s.trim().replace(/;$/, "");
+  if (isExt(t)) throw new Rejected("Extensions such as pg_trgm can't be tested in the browser race. The optimizer still recommends them.");
+  if (!/^create\s+(unique\s+)?index\b/i.test(t) || /;/.test(t)) throw new Rejected(`Fixes can only add indexes: “${t.slice(0, 60)}” isn't a CREATE INDEX.`);
+  if (!idxName(t)[1]) throw new Rejected(`Give the index a name: CREATE INDEX my_idx ON table (column).`);
+  return t.replace(/\bconcurrently\s+/i, "");
+}
+const explain = async (sql, timing = false) => (await q(`EXPLAIN (ANALYZE, BUFFERS, ${timing ? "" : "TIMING OFF, "}FORMAT JSON) ${sql}`))[0]["QUERY PLAN"][0];
+/* The browser build of PostgreSQL has a coarse clock, so a single fast query reads as 0 ms.
+   Each sample instead runs the query n times inside PostgreSQL (fetching every row, so nothing is
+   optimized away) and is timed from JavaScript; n grows until a batch takes about 25 ms. */
+async function bench(sql, runs) {
+  await db.exec(`CREATE OR REPLACE FUNCTION pg_temp.qw_run(n int) RETURNS void LANGUAGE plpgsql AS $qw$
+    DECLARE _r record;
+    BEGIN
+      FOR i IN 1..n LOOP
+        FOR _r IN ${sql} LOOP END LOOP;
+      END LOOP;
+    END $qw$`);
+  const batch = async (n) => { const t0 = performance.now(); await q(`SELECT pg_temp.qw_run(${n})`); return performance.now() - t0; };
+  await batch(1);                                            // warm-up: plan cached, pages in memory
+  let n = 1, t = await batch(1);
+  while (t < 25 && n < 200000) { n = Math.min(200000, n * Math.max(2, Math.ceil(25 / Math.max(t, 0.2)))); t = await batch(n); }
+  const out = [t / n];
+  for (let i = 1; i < runs; i++) { out.push((await batch(n)) / n); await tick(); }
+  return out;
+}
+const deterministic = (sql) => !/random\s*\(|tablesample|now\s*\(|clock_timestamp|current_time\b/i.test(sql);
+const signature = async (sql) => (await q(`SELECT count(*)::int AS rows, md5(COALESCE(string_agg(h, '' ORDER BY h), '')) AS hash FROM (SELECT md5(q::text) AS h FROM (${sql}) q) s`))[0];
+
+async function tableInfo(table) {
+  const [t] = await q(`SELECT pg_relation_size(to_regclass($1))::float8 AS heap`, [table]);
+  const ix = await q(`SELECT ic.relname AS name, i.indisunique AS u, i.indisprimary AS p,
+      ARRAY(SELECT pg_get_indexdef(i.indexrelid, k, true) FROM generate_series(1, i.indnkeyatts) k) AS cols
+    FROM pg_index i JOIN pg_class ic ON ic.oid = i.indexrelid WHERE i.indrelid = to_regclass($1)`, [table]);
+  return { heap: t.heap, indexes: ix };
+}
+const cleanCol = (c) => { c = c.trim().toLowerCase(); while (c.startsWith("(") && c.endsWith(")")) c = c.slice(1, -1).trim(); c = c.replace(/\s+(asc|desc)$/, ""); return c.includes("(") ? c.replace(/\s/g, "") : c.split(/\s+/)[0]; };
+async function assess(setup, sizes) {
+  const risks = [], names = new Set(Object.keys(sizes));
+  for (const s of setup) {
+    if (isExt(s)) { risks.push(`Needs the ${s.split(/\s+/).pop()} extension on the server.`); continue; }
+    const [, name, table] = idxName(s); if (!table) continue;
+    const colsTxt = (s.match(/\((.*)\)\s*$/s) || [])[1] || "";
+    const cand = colsTxt.split(/,(?![^(]*\))/).map(cleanCol);
+    const info = await tableInfo(table);
+    const existing = info.indexes.filter((i) => !names.has(i.name));
+    if (info.heap) risks.push(`Adds ${fmb(sizes[name])} to ${table} (${Math.round(100 * sizes[name] / info.heap)}% of the table's size).`);
+    risks.push(`Every INSERT or UPDATE on ${table} would maintain ${existing.length + 1} indexes instead of ${existing.length}.`);
+    for (const ix of existing) {
+      const cols = ix.cols.map(cleanCol);
+      if (cols.slice(0, cand.length).join() === cand.join()) risks.push(`Existing index ${ix.name} (${cols.join(", ")}) already starts with these columns, so this one is probably redundant.`);
+      else if (cand.slice(0, cols.length).join() === cols.join() && !ix.p && !ix.u) risks.push(`This would make ${ix.name} (${cols.join(", ")}) redundant: replace it rather than keep both.`);
+    }
+  }
+  return risks;
+}
+
+async function runCandidate(c, runs, det, onProgress) {
+  const r = { ...c, risks: [] };
+  try {
+    await q("BEGIN");
+    let build = 0; const sizes = {};
+    for (const s of c.setup) {
+      onProgress(`building ${isExt(s) ? "extension" : "index"}…`);
+      const t0 = performance.now(); await db.exec(s); build += performance.now() - t0;
+      const [, name, table] = idxName(s);
+      if (name) { sizes[name] = (await q(`SELECT pg_relation_size(to_regclass($1))::float8 AS b`, [name]))[0].b; await db.exec(`ANALYZE ${table}`); }
+    }
+    r.index_bytes = Object.values(sizes).reduce((a, b) => a + b, 0); r.build_ms = build;
+    if (c.setup.length) r.risks.push(...await assess(c.setup, sizes));
+    onProgress(`timing ${runs} runs…`);
+    const doc = await explain(c.sql);                       // the plan we report
+    const samples = await bench(c.sql, runs);
+    const p = analyzePlan(doc);
+    samples.sort((a, b) => a - b);
+    const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
+    const sd = Math.sqrt(samples.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(samples.length - 1, 1));
+    Object.assign(r, { median: median(samples), p95: samples[Math.min(samples.length - 1, Math.round(0.95 * (samples.length - 1)))], mean, sd, runs,
+      seq: p.seq, used: p.used, cost: p.cost, tree: p.tree });
+    if (det) { onProgress("checking results…"); r.sig = await signature(c.sql); }
+  } catch (e) { r.error = e.message || String(e); }
+  finally { await q("ROLLBACK").catch(() => {}); }
+  return r;
+}
+
+function rank(rs, det) {
+  const base = rs.find((r) => r.id === "original"), bms = base.median, bsig = base.sig;
+  for (const r of rs) {
+    if (r.error) { r.status = "error"; r.correct = "error"; continue; }
+    if (r.id === "original") r.correct = "reference";
+    else if (!det || !bsig) { r.correct = "skipped"; r.risks.push("Results not compared: the query is non-deterministic (random, sampling or time)."); }
+    else if (r.sig.hash === bsig.hash && r.sig.rows === bsig.rows) r.correct = "match";
+    else { r.correct = "differs"; r.risks.unshift(`Returns different rows (${r.sig.rows.toLocaleString()} vs ${bsig.rows.toLocaleString()}): disqualified.`); }
+    if (r.id !== "original" && r.sql !== base.sql) r.risks.push("Changes the query text, so the application code must change too.");
+    const cv = r.mean ? r.sd / r.mean : 0;
+    if (cv > 0.15 && r.sd > 0.05) r.risks.push(`Timing varied by ${Math.round(cv * 100)}% between runs; run more times before trusting it.`);
+    r.speedup = bms && r.median ? bms / r.median : null;
+  }
+  const ok = (r) => r.id !== "original" && !r.error && (r.correct === "match" || r.correct === "skipped") && r.speedup >= 1.05;
+  const wins = rs.filter(ok);
+  for (const r of rs) if (r.id !== "original" && !r.error) r.status = r.correct === "differs" ? "disqualified" : ok(r) ? "finalist" : "no improvement";
+  base.status = "baseline";
+  let rec = { winner: "original", summary: "No candidate was measurably faster with the same results. Keep the original query.", reason: "" };
+  if (wins.length) {
+    const fastest = wins.reduce((a, b) => (b.median < a.median ? b : a));
+    const near = wins.filter((r) => r.median <= fastest.median * 1.25 + 0.05);
+    const best = near.reduce((a, b) => ((b.index_bytes || 0) < (a.index_bytes || 0) || ((b.index_bytes || 0) === (a.index_bytes || 0) && b.median < a.median) ? b : a));
+    best.status = "winner";
+    rec = { winner: best.id,
+      summary: best.correct === "match" ? `Use “${best.title}”: ${fms(best.median)} instead of ${fms(bms)}, ${fx(best.speedup)} faster, same rows.` : `Use “${best.title}”: ${fx(best.speedup)} faster (results can't be compared).`,
+      reason: best !== fastest ? `“${fastest.title}” was ${fms(fastest.median)}, within 25%, but “${best.title}” needs ${fmb((fastest.index_bytes || 0) - (best.index_bytes || 0))} less index storage.` : "" };
+  }
+  const order = { winner: 0, finalist: 1, baseline: 2, "no improvement": 3, disqualified: 4, error: 5 };
+  rs.sort((a, b) => order[a.status] - order[b.status] || (a.median ?? 1e12) - (b.median ?? 1e12));
+  rs.forEach((r, i) => (r.rank = i + 1));
+  return rec;
+}
+
+/* ---------------------------------------------------------------- instant optimizer (no database needed) */
+const SCHEMA = {            // sample shop; replaced by the live schema once the database is running
+  customers: { cols: ["id", "email", "full_name", "country", "created_at"], pk: ["id"], rows: 20000 },
+  orders: { cols: ["id", "customer_id", "status", "created_at", "total"], pk: ["id"], rows: 100000 },
+  order_items: { cols: ["id", "order_id", "product_id", "quantity", "unit_price"], pk: ["id"], rows: 300000 },
+  products: { cols: ["id", "name", "category", "price"], pk: ["id"], rows: 2000 },
+};
+const SQL_WORDS = new Set(["and", "or", "not", "null", "is", "true", "false", "in", "like", "ilike", "between", "exists", "select", "from", "where", "case", "when", "then", "else", "end", "as", "on", "current_date", "current_timestamp", "now", "interval", "distinct", "any", "all"]);
+const NOT_ALIAS = /^(where|join|on|left|right|inner|full|outer|cross|group|order|limit|offset|having|union|using|natural|tablesample|window)$/i;
+
+function renderSchemaPanel(list) {
+  $("#tables").innerHTML = list.map((r) => `<div class="tbl"><b>${esc(r.t)}</b><span class="n">${r.n != null ? Number(r.n).toLocaleString() + " rows" : ""}${r.ix != null ? ` · ${r.ix} index${r.ix == 1 ? "" : "es"}` : ""}</span>
+    <div class="cols">${r.cols.map((c) => `<button type="button" data-ins="${esc(c)}">${esc(c)}</button>`).join("")}</div></div>`).join("") || `<p class="small">No tables.</p>`;
+  document.querySelectorAll("[data-ins]").forEach((b) => b.onclick = () => insertAtCursor($("#sql"), b.dataset.ins));
+}
+renderSchemaPanel(Object.entries(SCHEMA).map(([t, v]) => ({ t, cols: v.cols, n: v.rows, ix: 1 })));
+
+// Split top-level text from parenthesized sub-SELECTs, so each level is analyzed on its own.
+function subqueries(m) {
+  const subs = []; let out = "", depth = 0, start = -1;
+  for (let i = 0; i < m.length; i++) {
+    const ch = m[i];
+    if (ch === "(") { if (depth === 0 && /^\(\s*select\b/i.test(m.slice(i, i + 20))) start = i; depth++; }
+    if (start === -1) out += ch;
+    if (ch === ")") { depth--; if (depth === 0 && start !== -1) { subs.push(m.slice(start + 1, i)); out += "(…)"; start = -1; } }
+  }
+  return { outer: out, subs };
+}
+function tablesIn(m) {
+  const t = [];
+  for (const x of m.matchAll(/\b(?:from|join)\s+([a-z_][\w]*)(?:\s+(?:as\s+)?([a-z_]\w*))?/gi)) {
+    if (x[1] === "(…)") continue;
+    t.push({ name: x[1].toLowerCase(), alias: (x[2] && !NOT_ALIAS.test(x[2]) ? x[2] : x[1]).toLowerCase() });
+  }
+  return t;
+}
+function clauseOf(m, kw) {
+  const re = new RegExp(`\\b${kw}\\b([\\s\\S]*?)(?=\\b(group\\s+by|order\\s+by|limit|offset|having|union|window|fetch)\\b|$)`, "i");
+  return (m.match(re) || [])[1] || "";
+}
+function indexIdeas(sqlText, outerTables = []) {
+  const ideas = [], m = mask(stripComments(sqlText));
+  const { outer, subs } = subqueries(m);
+  const tables = tablesIn(outer);
+  const all = [...tables, ...outerTables];
+  const resolve = (q) => q ? tables.find((t) => t.alias === q.toLowerCase() || t.name === q.toLowerCase()) : (tables.length === 1 ? tables[0] : null);
+  const per = new Map();
+  const add = (t, col, kind) => {
+    if (!t || !col) return; col = col.toLowerCase(); if (SQL_WORDS.has(col)) return;
+    const known = SCHEMA[t.name]; if (known && !known.cols.includes(col)) return;
+    const e = per.get(t.name) || { eq: [], rng: [], ord: [], joins: [] };
+    if (![...e.eq, ...e.rng].includes(col)) e[kind].push(col);
+    per.set(t.name, e);
+  };
+  const where = clauseOf(outer, "where");
+  for (const x of where.matchAll(/(?:\b([a-z_]\w*)\.)?\b([a-z_]\w*)\b\s*(=|<>|!=|<=|>=|<|>|\bin\b|\bbetween\b|\blike\b|\bilike\b)\s*('[^']*'|[\w.$:(]+)?/gi)) {
+    const [whole, q, col, op, rhs] = x;
+    const before = where.slice(0, x.index);
+    if (/\(\s*$/.test(before) && /[a-z_]\s*\(\s*$/i.test(before)) continue;       // function argument: handled as an expression
+    if (q && !resolve(q)) continue;                                             // outer reference inside a subquery
+    const o = op.toLowerCase();
+    if (o === "<>" || o === "!=") continue;
+    if ((o === "like" || o === "ilike") && (rhs && /^'%/.test(rhs) || new RegExp(`\\b${col}\\s+i?like\\s+'%`, "i").test(sqlText))) continue;   // leading wildcard: B-tree can't help
+    add(resolve(q), col, o === "=" || o === "in" ? "eq" : "rng");
+  }
+  for (const x of outer.matchAll(/\bon\s+([a-z_]\w*)\.([a-z_]\w*)\s*=\s*([a-z_]\w*)\.([a-z_]\w*)/gi)) {
+    for (const [q, col] of [[x[1], x[2]], [x[3], x[4]]]) {
+      const t = resolve(q); if (!t) continue;
+      const pk = (SCHEMA[t.name] || { pk: ["id"] }).pk;
+      if (!pk.includes(col.toLowerCase())) { const e = per.get(t.name) || { eq: [], rng: [], ord: [], joins: [] }; if (!e.joins.includes(col.toLowerCase())) e.joins.push(col.toLowerCase()); per.set(t.name, e); }
+    }
+  }
+  const ob = clauseOf(outer, "order\\s+by").trim().match(/^(?:([a-z_]\w*)\.)?([a-z_]\w*)/i);
+  if (ob) { const t = resolve(ob[1]); if (t && per.has(t.name)) { const e = per.get(t.name); if (!e.rng.length && !e.eq.includes(ob[2].toLowerCase())) e.ord.push(ob[2].toLowerCase()); } }
+  for (const [table, e] of per) {
+    const pk = (SCHEMA[table] || { pk: ["id"] }).pk;
+    // the primary key already has an index: leave it out when other columns narrow the search
+    const eq = e.eq.length > 1 || e.rng.length ? e.eq.filter((c) => !pk.includes(c)) : e.eq;
+    const cols = [...eq, ...e.rng.slice(0, 1), ...(e.rng.length ? [] : e.ord.slice(0, 1))];
+    if (cols.length && !(cols.length === 1 && pk.includes(cols[0])))
+      ideas.push({ table, cols, why: `Lets PostgreSQL find the matching ${table} rows directly instead of reading the whole table.` });
+    for (const j of e.joins) if (!cols.length || cols[0] !== j)
+      ideas.push({ table, cols: [j], why: `${table}.${j} is a join column: without an index each join reads all of ${table}.` });
+  }
+  for (const x of where.matchAll(/\b(lower|upper)\s*\(\s*(?:([a-z_]\w*)\.)?([a-z_]\w*)\s*\)\s*(=|in\b|like\b)/gi)) {
+    const t = resolve(x[2]); if (t) ideas.push({ table: t.name, cols: [`${x[1].toLowerCase()}(${x[3].toLowerCase()})`], why: `An expression index on ${x[1].toLowerCase()}(${x[3]}) makes this case-insensitive lookup instant without changing the query.` });
+  }
+  const lw = sqlText.match(/(?:\b([a-z_]\w*)\.)?\b([a-z_]\w*)\s+i?like\s+'%/i);
+  if (lw) { const t = resolve(lw[1]); if (t) ideas.push({ table: t.name, cols: [lw[2].toLowerCase()], trgm: true, why: `A trigram (pg_trgm) GIN index can serve LIKE '%…' searches, which a normal index can't.` }); }
+  for (const sub of subs) ideas.push(...indexIdeas(sub, all));
+  // a column searched with LIKE '%…' gets the trigram index only: a B-tree on it wouldn't help
+  const trgm = new Set(ideas.filter((i) => i.trgm).map((i) => i.table + "." + i.cols[0]));
+  return ideas.filter((i) => i.trgm || !(i.cols.length === 1 && trgm.has(i.table + "." + i.cols[0])));
+}
+function indexDDL(i) {
+  const name = `idx_${i.table}_${i.cols.map((c) => c.replace(/\W+/g, "_").replace(/^_|_$/g, "")).join("_")}${i.trgm ? "_trgm" : ""}`.slice(0, 63);
+  if (i.trgm) return `CREATE EXTENSION IF NOT EXISTS pg_trgm;\nCREATE INDEX ${name} ON ${i.table} USING gin (${i.cols[0]} gin_trgm_ops);`;
+  return `CREATE INDEX ${name} ON ${i.table} (${i.cols.map((c) => (c.includes("(") ? `(${c})` : c)).join(", ")});`;
+}
+
+function optimize(input) {
+  let sql = validate(input);
+  const changes = [], notes = [];
+  const apply = (re, fn, title, why) => { const next = sql.replace(re, fn); if (next !== sql) { sql = next; changes.push({ title, why }); return true; } return false; };
+
+  // 1. functions on filtered date columns -> ranges
+  apply(/\bdate\s*\(\s*([a-z_][\w.]*)\s*\)\s*=\s*('[^']*'(?:::date)?|current_date(?:\s*[-+]\s*\d+)?)/gi,
+    (_, col, v) => `${col} >= (${v})::date AND ${col} < (${v})::date + 1`,
+    "Date function replaced by a range", "date(column) hides the column from its index. Comparing the raw column against a one-day range returns the same rows and can use an index.");
+  apply(/\bextract\s*\(\s*year\s+from\s+([a-z_][\w.]*)\s*\)\s*=\s*(\d{4})/gi,
+    (_, col, y) => `${col} >= '${y}-01-01' AND ${col} < '${+y + 1}-01-01'`,
+    "EXTRACT(YEAR …) replaced by a range", "Filtering on extract() reads every row. A date range on the raw column gives the same rows and can use an index.");
+  apply(/\bdate_trunc\s*\(\s*'month'\s*,\s*([a-z_][\w.]*)\s*\)\s*=\s*'(\d{4})-(\d{2})-01'(?:::\w+)?/gi,
+    (_, col, y, mo) => `${col} >= '${y}-${mo}-01' AND ${col} < ('${y}-${mo}-01'::date + interval '1 month')`,
+    "date_trunc('month', …) replaced by a range", "Same rows, but the raw column can now use an index.");
+  // 2. arithmetic on a column -> move it to the constant side
+  apply(/\b([a-z_][\w.]*)\s*\*\s*(\d+(?:\.\d+)?)\s*(>=|<=|=|>|<)\s*(\d+(?:\.\d+)?)/gi,
+    (_, col, k, op, n) => `${col} ${op} ${+(n / k).toFixed(6)}`,
+    "Arithmetic moved off the column", "PostgreSQL can't use an index on a column that is multiplied first. Dividing the constant instead keeps the same meaning.");
+  apply(/\b([a-z_][\w.]*)\s*\+\s*(\d+(?:\.\d+)?)\s*(>=|<=|=|>|<)\s*(\d+(?:\.\d+)?)/gi,
+    (_, col, k, op, n) => `${col} ${op} ${+(n - k).toFixed(6)}`,
+    "Arithmetic moved off the column", "Subtracting from the constant instead of adding to the column lets an index be used.");
+  // 3. OR on the same column -> IN
+  let orChanged = false;
+  while (apply(/\b([a-z_][\w.]*)\s*=\s*('(?:[^']|'')*'|\d+(?:\.\d+)?)\s+or\s+\1\s*=\s*('(?:[^']|'')*'|\d+(?:\.\d+)?)/i,
+    (_, c, a, b) => `${c} IN (${a}, ${b})`, "OR on one column merged into IN", "col IN (a, b) is shorter and plans as a single index condition.")) { if (orChanged) changes.pop(); orChanged = true; }
+  apply(/\b([a-z_][\w.]*)\s+in\s*\(([^()]*)\)\s+or\s+\1\s*=\s*('(?:[^']|'')*'|\d+(?:\.\d+)?)/gi, (_, c, list, v) => `${c} IN (${list}, ${v})`, "OR on one column merged into IN", "Same rows, one index condition.");
+  // 4. NOT IN (subquery) -> NOT EXISTS
+  for (const rw of rewrites(sql)) if (/NOT EXISTS/.test(rw.sql) && !/NOT EXISTS/i.test(sql)) { sql = rw.sql; changes.push({ title: "NOT IN replaced by NOT EXISTS", why: "NOT IN returns no rows at all if the subquery produces a NULL, and it often can't use an anti-join. NOT EXISTS is NULL-safe and usually faster." }); }
+  // 5. IN (SELECT DISTINCT …) -> IN (SELECT …)
+  apply(/\bin\s*\(\s*select\s+distinct\s+/gi, () => "IN (SELECT ", "Removed DISTINCT inside IN (…)", "IN already ignores duplicates, so DISTINCT only adds a sort.");
+  // 6. deep OFFSET -> keyset pagination
+  const off = sql.match(/\border\s+by\s+([a-z_][\w.]*)(\s+asc)?\s+limit\s+(\d+)\s+offset\s+(\d+)\s*$/i);
+  if (off && +off[4] >= 1000) {
+    const col = off[1], hasWhere = /\bwhere\b/i.test(mask(sql));
+    let s2 = sql.replace(/\s+offset\s+\d+\s*$/i, "");
+    s2 = hasWhere ? s2.replace(/\border\s+by\b/i, `AND ${col} > :last_seen_${col.split(".").pop()}\nORDER BY`) : s2.replace(/\border\s+by\b/i, `WHERE ${col} > :last_seen_${col.split(".").pop()}\nORDER BY`);
+    sql = s2;
+    changes.push({ title: "OFFSET replaced by keyset pagination", why: `OFFSET ${off[4]} still reads and throws away ${(+off[4]).toLocaleString()} rows on every page. Pass the last ${col.split(".").pop()} the user saw (:last_seen_${col.split(".").pop()}) and PostgreSQL jumps straight to the next page.` });
+  }
+  // 7. ORDER BY random() -> TABLESAMPLE
+  if (/order\s+by\s+random\s*\(\s*\)/i.test(sql)) {
+    const t = outerTable(sql);
+    if (t && !/tablesample/i.test(sql)) {
+      sql = sql.replace(new RegExp(`\\bfrom\\s+${t.table}\\b`, "i"), `FROM ${t.table} TABLESAMPLE SYSTEM (1)`);
+      changes.push({ title: "Random sampling with TABLESAMPLE", why: "ORDER BY random() sorts the whole table to pick a few rows. TABLESAMPLE reads about 1% of the pages first. The sample is approximate, so raise the percentage if you need more rows." });
+    }
+  }
+  // 8. SELECT * -> explicit columns (single known table)
+  const star = sql.match(/^\s*select\s+\*\s+from\s+([a-z_]\w*)\b/i);
+  if (star && SCHEMA[star[1].toLowerCase()]) {
+    sql = sql.replace(/^\s*select\s+\*/i, `SELECT ${SCHEMA[star[1].toLowerCase()].cols.join(", ")}`);
+    changes.push({ title: "SELECT * replaced by explicit columns", why: "Naming columns keeps rows narrow, allows index-only scans, and won't break silently when the table changes. Remove any columns you don't need." });
+  } else if (/^\s*select\s+(distinct\s+)?\*/i.test(mask(sql))) notes.push({ title: "SELECT * fetches every column", why: "List only the columns you need." });
+  // things to review that can't be rewritten automatically
+  const m = mask(sql);
+  if (/\(\s*select\b/i.test(selectList(m))) notes.push({ title: "Subquery in the SELECT list", why: "It runs once per output row. The index below makes each run fast; for large results, a JOIN with GROUP BY is better." });
+  if (/\bunion\b(?!\s+all)/i.test(m)) notes.push({ title: "UNION removes duplicates", why: "If duplicates are impossible or acceptable, UNION ALL skips the extra sort." });
+  if (/\bselect\s+distinct\b/i.test(m) && /\bjoin\b/i.test(m)) notes.push({ title: "DISTINCT over a join", why: "DISTINCT often hides duplicate rows created by a join. If you only need to check that related rows exist, use EXISTS." });
+  if (!/\bwhere\b/i.test(m) && !/\blimit\b/i.test(m) && !/\bgroup\s+by\b/i.test(m) && !/\b(count|sum|avg|min|max)\s*\(/i.test(m)) notes.push({ title: "No WHERE and no LIMIT", why: "The query returns every row. Add a filter or a LIMIT if the page doesn't need them all." });
+  if (/\blike\s+'%/i.test(m) || /\blike\s+''/i.test(m) && /like\s+'%/i.test(sql)) notes.push({ title: "LIKE starts with a wildcard", why: "A normal index can't help '%…' searches; the trigram index below can." });
+
+  const seen = new Set(), indexes = indexIdeas(sql).filter((i) => { const k = i.table + i.cols.join() + !!i.trgm; if (seen.has(k)) return false; seen.add(k); return true; });
+  return { original: input.trim().replace(/;\s*$/, ""), sql, changes, notes, indexes };
+}
+
+function renderOptimized(r) {
+  const same = r.sql.replace(/\s+/g, " ").trim() === r.original.replace(/\s+/g, " ").trim();
+  const ddl = r.indexes.map(indexDDL).join("\n");
+  const total = r.changes.length + r.indexes.length;
+  $("#optout").innerHTML = `<div class="optcard">
+    <div class="opthead"><b>${total ? `${r.changes.length} rewrite${r.changes.length === 1 ? "" : "s"} · ${r.indexes.length} index${r.indexes.length === 1 ? "" : "es"} suggested` : "This query already looks well written"}</b>
+      <span class="small" style="color:var(--ink2)">Rule-based, instant — no database needed</span></div>
+    <div class="optbody">
+      <div class="cmp">
+        <div><h4>Your query</h4><pre class="code-out">${esc(r.original)}</pre></div>
+        <div><h4>Optimized query <button type="button" class="copy" data-copy="sql">Copy</button></h4><pre class="code-out after">${esc(same ? r.original : r.sql)}</pre>
+          ${same ? `<p class="small" style="color:var(--ink2);margin:6px 0 0">The query text doesn't need changes${r.indexes.length ? "; the speed-up comes from the index below." : "."}</p>` : ""}</div>
+      </div>
+      ${ddl ? `<h4 style="margin-top:16px">Indexes to create <button type="button" class="copy" data-copy="ddl">Copy</button></h4><pre class="code-out">${esc(ddl)}</pre>` : ""}
+      ${r.changes.length || r.indexes.length || r.notes.length ? `<h4 style="margin-top:16px">What changed and why</h4><ul class="changes">
+        ${r.changes.map((c) => `<li><b>${esc(c.title)}<span class="tag">rewrite</span></b>${esc(c.why)}</li>`).join("")}
+        ${r.indexes.map((i) => `<li><b>Index on ${esc(i.table)} (${esc(i.cols.join(", "))})<span class="tag idx">index</span></b>${esc(i.why)}</li>`).join("")}
+        ${r.notes.map((n) => `<li><b>${esc(n.title)}<span class="tag note">check</span></b>${esc(n.why)}</li>`).join("")}</ul>` : ""}
+      <p class="prove" id="provehint">${db ? `Want proof? <b>Prove it: race the fixes</b> benchmarks these on a live database in your browser and checks the results match.`
+        : `Live benchmarking isn't available in this browser right now, but the optimization above doesn't need it.`}</p>
+    </div></div>`;
+  $("#optout").querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy === "sql" ? (same ? r.original : r.sql) : ddl); b.textContent = "Copied"; }
+    catch { b.textContent = "Select and copy"; }
+    setTimeout(() => (b.textContent = "Copy"), 1800);
+  });
+}
+let quiet = true;                       // the example shown on page load shouldn't scroll the page
+function runOptimize() {
+  $("#labmsg").innerHTML = "";
+  try { renderOptimized(optimize($("#sql").value)); if (!quiet) $("#optout").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+  catch (e) { $("#optout").innerHTML = ""; $("#labmsg").innerHTML = `<div class="err">${esc(e instanceof Rejected ? e.message : "Couldn't read this query: " + (e.message || e))}</div>`; }
+}
+
+/* ---------------------------------------------------------------- scenario → optimized SQL (built-in rules) */
+// Types, relationships and known values. The sample shop is described here; tables a visitor
+// loads are added by describeOwnTables() once the database is running.
+const TYPES = {
+  customers: { id: "int", email: "text", full_name: "text", country: "text", created_at: "date" },
+  orders: { id: "int", customer_id: "int", status: "text", created_at: "date", total: "num" },
+  order_items: { id: "int", order_id: "int", product_id: "int", quantity: "num", unit_price: "num" },
+  products: { id: "int", name: "text", category: "text", price: "num" },
+};
+const FKS = [   // [from table, column, to table]: many-to-one
+  ["orders", "customer_id", "customers"], ["order_items", "order_id", "orders"], ["order_items", "product_id", "products"],
+];
+const COUNTRIES = { india: "IN", indian: "IN", "united states": "US", usa: "US", us: "US", america: "US", american: "US", brazil: "BR", brazilian: "BR",
+  japan: "JP", japanese: "JP", germany: "DE", german: "DE", "united kingdom": "GB", uk: "GB", britain: "GB", british: "GB", england: "GB",
+  france: "FR", french: "FR", canada: "CA", canadian: "CA", australia: "AU", australian: "AU", singapore: "SG" };
+const VALUES = {   // "table.column" -> { phrase: stored value }
+  "customers.country": COUNTRIES,
+  "orders.status": { pending: "pending", shipped: "shipped", delivered: "delivered", cancelled: "cancelled", canceled: "cancelled" },
+  "products.category": Object.fromEntries(["books", "electronics", "toys", "garden", "kitchen", "sports", "beauty", "music"].map((c) => [c, c])),
+};
+const TABLE_WORDS = {
+  customers: ["customers", "customer", "clients", "client", "users", "user", "buyers", "buyer", "people", "shoppers"],
+  orders: ["orders", "order", "purchases", "purchase"],
+  order_items: ["order items", "order item", "line items", "line item"],
+  products: ["products", "product", "items", "item", "goods"],
+};
+const ALIAS = { customers: "c", orders: "o", order_items: "oi", products: "p" };
+const NAME_COLS = ["full_name", "name", "title", "email", "username", "label"];
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+const plural = (w) => (w.endsWith("y") ? w.slice(0, -1) + "ies" : w.endsWith("s") ? w + "es" : w + "s");
+const single = (w) => (w.endsWith("ies") ? w.slice(0, -3) + "y" : w.endsWith("ses") ? w.slice(0, -2) : w.endsWith("s") ? w.slice(0, -1) : w);
+const sqlStr = (v) => `'${String(v).replace(/'/g, "''")}'`;
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Tables a visitor loaded: types, foreign keys (declared, or guessed from <name>_id) and small sets of text values.
+async function describeOwnTables() {
+  const known = new Set(Object.keys(TYPES));
+  const cols = await q(`SELECT table_name AS t, column_name AS c, data_type AS d FROM information_schema.columns
+                        WHERE table_schema = 'public' ORDER BY table_name, ordinal_position`);
+  const fresh = [...new Set(cols.map((r) => r.t))].filter((t) => !known.has(t));
+  for (const t of fresh) {
+    TYPES[t] = {};
+    for (const r of cols.filter((x) => x.t === t))
+      TYPES[t][r.c] = /int|serial/.test(r.d) ? "int" : /numeric|double|real|decimal|money/.test(r.d) ? "num" : /date|time/.test(r.d) ? "date" : /bool/.test(r.d) ? "bool" : "text";
+    TABLE_WORDS[t] = [...new Set([t, t.replace(/_/g, " "), single(t), single(t).replace(/_/g, " "), plural(single(t))])];
+    let a = t.split("_").map((w) => w[0]).join(""); while (Object.values(ALIAS).includes(a)) a += "x"; ALIAS[t] = a;
+  }
+  const fk = await q(`SELECT cl.relname AS t, a.attname AS c, rt.relname AS r FROM pg_constraint k
+      JOIN pg_class cl ON cl.oid = k.conrelid JOIN pg_class rt ON rt.oid = k.confrelid
+      JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+      WHERE k.contype = 'f'`);
+  for (const r of fk) if (!FKS.some((f) => f[0] === r.t && f[1] === r.c)) FKS.push([r.t, r.c, r.r]);
+  for (const t of fresh) for (const c of Object.keys(TYPES[t])) {
+    const m = c.match(/^(.+)_id$/); if (!m || FKS.some((f) => f[0] === t && f[1] === c)) continue;
+    const target = Object.keys(TYPES).find((x) => x !== t && (x === m[1] || x === plural(m[1]) || single(x) === m[1]));
+    if (target) FKS.push([t, c, target]);
+  }
+  for (const t of fresh) for (const [c, ty] of Object.entries(TYPES[t])) {
+    if (ty !== "text" || /name|email|title|description|address|phone|url/.test(c)) continue;
+    try {
+      const vals = await q(`SELECT DISTINCT ${c}::text AS v FROM ${t} WHERE ${c} IS NOT NULL LIMIT 31`);
+      if (vals.length && vals.length <= 30) VALUES[`${t}.${c}`] = Object.fromEntries(vals.map((r) => [String(r.v).toLowerCase(), r.v]));
+    } catch { /* skip columns that can't be sampled */ }
+  }
+}
+
+function joinPath(from, to) {          // breadth-first over foreign keys, both directions
+  const seen = new Set([from]), queue = [[from, []]];
+  while (queue.length) {
+    const [t, path] = queue.shift();
+    if (t === to) return path;
+    for (const [a, col, b] of FKS) {
+      if (a === t && !seen.has(b)) { seen.add(b); queue.push([b, [...path, { from: t, to: b, on: [a, col, b], dir: "one" }]]); }
+      if (b === t && !seen.has(a)) { seen.add(a); queue.push([a, [...path, { from: t, to: a, on: [a, col, b], dir: "many" }]]); }
+    }
+  }
+  return null;
+}
+const onClause = ([a, col, b]) => `${ALIAS[a]}.${col} = ${ALIAS[b]}.${pkOf(b)}`;
+const pkOf = (t) => ((SCHEMA[t] && SCHEMA[t].pk) || ["id"])[0];
+
+function findTables(text) {
+  const hits = [];
+  for (const [t, words] of Object.entries(TABLE_WORDS)) {
+    if (!TYPES[t]) continue;
+    for (const w of [...words].sort((a, b) => b.length - a.length)) {
+      const m = text.match(new RegExp(`\\b${reEsc(w)}\\b`));
+      if (m) { hits.push({ t, at: m.index, word: w }); break; }
+    }
+  }
+  // "order items" also contains "order"/"items": keep the longest match at a position
+  return hits.filter((h) => !hits.some((o) => o !== h && o.word.length > h.word.length && o.at <= h.at && h.at < o.at + o.word.length)).sort((a, b) => a.at - b.at);
+}
+function colWords(t, c) { return [c.replace(/_/g, " "), c]; }
+function findColumn(phrase, prefer) {
+  const p = phrase.trim();
+  const order = [prefer, ...Object.keys(TYPES).filter((t) => t !== prefer)].filter(Boolean);
+  for (const t of order) for (const c of Object.keys(TYPES[t])) if (colWords(t, c).some((w) => w === p || single(w) === single(p))) return { t, c };
+  return null;
+}
+
+function buildFromScenario(input) {
+  const raw = input.trim();
+  if (!raw) throw new Rejected("Describe what you want, for example: customers from India who spent more than 1000 in the last 90 days.");
+  let text = " " + raw.toLowerCase().replace(/[“”"]/g, "'").replace(/[?!,;]/g, " ").replace(/\s+/g, " ") + " ";
+  const read = [], made = [];                         // how we read it; which optimizations went in
+  const note = (phrase, meaning) => read.push({ phrase, meaning });
+
+  // ---- what kind of answer
+  const isCount = /\b(how many|number of|count of|count)\b/.test(text) && !/\b(order count|most orders|number of orders per|orders per)\b/.test(text);
+  let limit = null, dir = null;
+  let m = text.match(/\b(?:top|first|best|last|latest|newest|most recent|recent)\s+(\d+)\b(?!\s*(?:days?|weeks?|months?|years?)\b)/) || text.match(/\b(\d+)\s+(?:most|highest|biggest|largest|best|least|lowest|cheapest|smallest|latest|newest|recent|oldest|top|fewest)\b/);
+  if (m) limit = +m[1];
+  if (/\b(most|highest|biggest|largest|best|top|latest|newest|recent|recently|expensive|largest)\b/.test(text)) dir = "DESC";
+  if (/\b(least|lowest|cheapest|smallest|oldest|fewest|earliest)\b/.test(text)) dir = "ASC";
+  if (!limit && /\btop\b/.test(text)) limit = 10;
+  const userLimit = limit;
+
+  // ---- measures (aggregates)
+  const tables = findTables(text);
+  let subject = tables.length ? tables[0].t : null;
+  const measures = [];
+  const M = (key, sql, alias, needs, label) => measures.push({ key, sql, alias, needs, label });
+  if (/\b(spent|spend|spending|revenue|sales|amount spent|money|total value|turnover|earned|earnings)\b/.test(text)) {
+    if (subject === "products" || /\bby (product|category)\b|\bper (product|category)\b|\bproducts?\b/.test(text) && !/\bcustomers?\b/.test(text))
+      M("revenue", "SUM(oi.quantity * oi.unit_price)", "revenue", ["order_items"], "revenue = quantity × unit price");
+    else M("spent", "SUM(o.total)", /\b(revenue|sales|turnover)\b/.test(text) ? "revenue" : "total_spent", ["orders"], "total spent = sum of order totals");
+  }
+  if (/\b(average|avg|mean)\s+(order value|order total|order|spend|basket|purchase)\b/.test(text)) M("avg", "ROUND(AVG(o.total), 2)", "avg_order_value", ["orders"], "average order value");
+  if (/\b(most orders|number of orders|order count|orders count|how many orders|more than \d+ orders|fewer than \d+ orders|at least \d+ orders|orders per|orders by|\d+ or more orders)\b/.test(text) && subject !== "orders")
+    M("orders", "COUNT(o.id)", "order_count", ["orders"], "number of orders");
+  if (/\b(units|quantity sold|sold the most|most sold|best selling|best-selling|bestselling|top selling|top-selling|popular)\b/.test(text))
+    M("units", "SUM(oi.quantity)", "units_sold", ["order_items"], "units sold = sum of quantities");
+  const genericMeasures = () => { for (const g of text.matchAll(/\b(total|sum of|average|avg|max|maximum|min|minimum)\s+([a-z_ ]{3,30}?)\b(?= by| per| for| of| in| from| where| with| $)/g)) {
+    const col = findColumn(g[2], (group && group.t) || subject);
+    if (col && ["num", "int"].includes(TYPES[col.t][col.c]) && !measures.length) {
+      const fn = /avg|average/.test(g[1]) ? "AVG" : /max/.test(g[1]) ? "MAX" : /min/.test(g[1]) ? "MIN" : "SUM";
+      M("col", `${fn}(${ALIAS[col.t]}.${col.c})`, `${fn.toLowerCase()}_${col.c}`, [col.t], `${g[1]} ${col.c}`);
+      if (!subject) subject = col.t;
+    }
+  } };
+
+  // ---- grouping: "by category", "per month", "for each country"
+  let group = null;
+  const wantsAgg = isCount || measures.length || /\b(per|for each|each|grouped by|broken down by|breakdown|total|totals|average|avg|sum|number of|how many|count)\b/.test(text);
+  m = !wantsAgg ? null : text.match(/\b(?:by|per|for each|each|grouped by|broken down by|breakdown by)\s+(day|week|month|year|quarter|[a-z_]+(?: [a-z_]+)?)\b/);
+  if (m) {
+    const w = m[1];
+    if (/^(day|week|month|year|quarter)$/.test(w)) group = { kind: "time", unit: w };
+    else if (!/^(revenue|sales|spend|spending|total|amount|value|price|orders|quantity|units|count|number)\b/.test(w)) {
+      const tw = findTables(" " + w + " ")[0];
+      if (tw) group = { kind: "entity", t: tw.t };
+      else { const col = findColumn(w.split(" ")[0], subject) || findColumn(w, subject); if (col) group = { kind: "col", ...col }; }
+    }
+  }
+  if (group && group.kind === "col" && !subject) subject = group.t;
+  genericMeasures();
+  if (group && group.kind === "entity") subject = group.t;
+
+  // ---- filters
+  const where = { };                                  // table -> [conditions]
+  const addW = (t, cond) => { (where[t] = where[t] || []).push(cond); };
+  const having = [];
+  const touched = new Set(subject ? [subject] : []);
+
+  const named = new Set(tables.map((x) => x.t));
+  const valueMaps = Object.entries(VALUES).sort((a, b) => named.has(b[0].split(".")[0]) - named.has(a[0].split(".")[0]));
+  for (const [key, map] of valueMaps) {
+    const [t, c] = key.split(".");
+    if (!TYPES[t]) continue;
+    const words = Object.keys(map).sort((a, b) => b.length - a.length);
+    const vals = [], negs = [], said = [];
+    for (const w of words) {
+      if (w.length < 2 || (w === "us" && !/\b(from|in) the us\b|\bthe us\b/.test(text))) continue;
+      const re = new RegExp(`\\b(not|except|excluding|other than|non)?\\s*${reEsc(w)}\\b`);
+      const hit = text.match(re);
+      if (hit && !(TABLE_WORDS[t] || []).includes(w)) {
+        if (vals.includes(map[w]) || negs.includes(map[w])) continue;
+        (hit[1] ? negs : vals).push(map[w]); said.push(hit[0].trim());
+        text = text.replace(re, " ");
+      }
+    }
+    if (vals.length) { addW(t, vals.length === 1 ? `${ALIAS[t]}.${c} = ${sqlStr(vals[0])}` : `${ALIAS[t]}.${c} IN (${vals.map(sqlStr).join(", ")})`); touched.add(t); note(said.filter((x) => !/^(not|except|excluding|other than|non)\b/.test(x)).join(", "), `${t}.${c} = ${vals.map(sqlStr).join(" or ")}`); }
+    if (negs.length) { addW(t, negs.length === 1 ? `${ALIAS[t]}.${c} <> ${sqlStr(negs[0])}` : `${ALIAS[t]}.${c} NOT IN (${negs.map(sqlStr).join(", ")})`); touched.add(t); note(said.filter((x) => /^(not|except|excluding|other than|non)\b/.test(x)).join(", "), `${t}.${c} is not ${negs.map(sqlStr).join(" or ")}`); }
+  }
+
+  // text search: named / called / containing / starting with / ending with
+  for (const s of text.matchAll(/\b(named|called|name contains|containing|with name|whose name is|starting with|starts with|ending with|ends with|email ending with|email ends with)\s+'?([a-z0-9@._ -]+?)'?(?=\s(?:who|which|that|and|in|from|with|over|under|more|less|between|$)|\s*$)/g)) {
+    const kind = s[1], val = s[2].trim();
+    const t = subject || "customers";
+    const col = /email/.test(kind) || val.includes("@") ? (TYPES[t].email ? "email" : null) : NAME_COLS.find((c) => TYPES[t][c]);
+    if (!col) continue;
+    const pat = /starting|starts/.test(kind) ? `${val}%` : /ending|ends/.test(kind) ? `%${val}` : /whose name is/.test(kind) ? val : `%${val}%`;
+    addW(t, pat === val ? `${ALIAS[t]}.${col} = ${sqlStr(val)}` : `${ALIAS[t]}.${col} ILIKE ${sqlStr(pat)}`);
+    note(`${kind} ${val}`, `${t}.${col} ${pat === val ? "=" : "ILIKE"} ${sqlStr(pat)}`);
+    if (pat.startsWith("%")) made.push("A search that starts with a wildcard can't use a normal index; see the trigram index suggestion below.");
+  }
+
+  // numbers: more than / less than / between
+  const OPS = [["at least|minimum of|no less than|or more", ">="], ["at most|maximum of|no more than|or less|or fewer", "<="], ["more than|over|above|greater than|exceeding|bigger than|higher than", ">"], ["less than|under|below|fewer than|smaller than|lower than|cheaper than", "<"], ["exactly|equal to|equals", "="]];
+  const numRe = /\b(between)\s+\$?(\d+(?:\.\d+)?)\s+and\s+\$?(\d+(?:\.\d+)?)|\b(at least|minimum of|no less than|at most|maximum of|no more than|more than|over|above|greater than|exceeding|bigger than|higher than|less than|under|below|fewer than|smaller than|lower than|cheaper than|exactly|equal to|equals)\s+(?:rs\.?\s*|₹|\$)?(\d+(?:\.\d+)?)(?!\s*(?:days?|weeks?|months?|years?))|\b\$?(\d+(?:\.\d+)?)\s+(or more|or less|or fewer)\b(?!\s*(?:days?|weeks?|months?|years?))/g;
+  for (const n of text.matchAll(numRe)) {
+    const before = text.slice(Math.max(0, n.index - 40), n.index);
+    const after = text.slice(n.index + n[0].length, n.index + n[0].length + 14);
+    let op, a, b;
+    if (n[1]) { op = "between"; a = n[2]; b = n[3]; }
+    else if (n[4]) { op = OPS.find(([w]) => new RegExp(`^(${w})$`).test(n[4]))[1]; a = n[5]; }
+    else { op = n[7] === "or more" ? ">=" : "<="; a = n[6]; }
+    const cond = (expr) => op === "between" ? `${expr} BETWEEN ${a} AND ${b}` : `${expr} ${op} ${a}`;
+    const words = op === "between" ? `between ${a} and ${b}` : `${op} ${a}`;
+    // what the number is about: an aggregate, or a column
+    const aboutOrders = /^\s*orders?\b/.test(after) || /\borders?\s*$/.test(before.trim().split(" ").slice(-1).join(" ")) && /\b(placed|with|have|has|made)\b/.test(before);
+    const ms = measures.find((x) => x.key === "orders" && (aboutOrders || /orders/.test(after)))
+      || (/\b(spent|spend|spending|revenue|sales|turnover|earned)\b[^.]*$/.test(before) && measures.find((x) => ["spent", "revenue"].includes(x.key)))
+      || (/\b(sold|units)\b/.test(before + after) && measures.find((x) => x.key === "units"))
+      || (/\baverage\b/.test(before) && measures.find((x) => x.key === "avg"));
+    if (ms && subject !== ms.needs[0]) { having.push(cond(ms.sql)); note(`${ms.label} ${words}`, `HAVING ${cond(ms.sql)}`); continue; }
+    if (aboutOrders && subject && subject !== "orders" && TYPES.orders) {
+      M("orders", "COUNT(o.id)", "order_count", ["orders"], "number of orders");
+      const mo = measures[measures.length - 1]; having.push(cond(mo.sql)); note(`${words} orders`, `HAVING ${cond(mo.sql)}`); continue;
+    }
+    // a column named just before the number, else the subject's main amount column
+    let col = null;
+    const tail = before.trim().split(" ").slice(-3);
+    for (let k = tail.length; k > 0 && !col; k--) { const c = findColumn(tail.slice(k - 1).join(" "), subject); if (c && ["num", "int"].includes(TYPES[c.t][c.c]) && c.c !== "id") col = c; }
+    if (!col) {
+      const mainNum = (t) => t && ["total", "price", "amount", "quantity", "unit_price", "salary", "score", "value"].find((c) => TYPES[t] && TYPES[t][c]);
+      const lastTable = findTables(before).pop();
+      const t = (lastTable && mainNum(lastTable.t) && lastTable.t) || (mainNum(subject) && subject) || Object.keys(TYPES).find((t) => touched.has(t) && mainNum(t));
+      if (t) col = { t, c: mainNum(t) };
+    }
+    if (!col) continue;
+    addW(col.t, cond(`${ALIAS[col.t]}.${col.c}`)); touched.add(col.t); note(`${col.c} ${words}`, `${col.t}.${col.c} ${op === "between" ? `BETWEEN ${a} AND ${b}` : `${op} ${a}`}`);
+  }
+
+  // dates
+  const eventTable = () => (touched.has("orders") || measures.some((x) => x.needs.includes("orders") || x.needs.includes("order_items")) || subject === "orders" ? "orders"
+    : [subject, ...touched].find((t) => t && dateCol(t)) || null);
+  const dateCol = (t) => TYPES[t] && (Object.keys(TYPES[t]).find((c) => c === "created_at") || Object.keys(TYPES[t]).find((c) => TYPES[t][c] === "date"));
+  let dt = /\b(joined|signed up|registered|created)\b/.test(text) && subject && dateCol(subject) ? subject : eventTable();
+  const addDate = (cond, phrase) => { if (!dt || !dateCol(dt)) return; const c = `${ALIAS[dt]}.${dateCol(dt)}`; addW(dt, cond(c)); touched.add(dt); note(phrase, `${dt}.${dateCol(dt)}: ${cond("date")}`); };
+  if ((m = text.match(/\b(?:in the |during the |over the |within the )?(?:last|past|previous)\s+(\d+)?\s*(day|week|month|year)s?\b/))) {
+    const n = m[1] ? +m[1] : 1; addDate((c) => `${c} >= current_date - interval '${n} ${m[2]}${n > 1 ? "s" : ""}'`, m[0].trim());
+  } else if (/\btoday\b/.test(text)) addDate((c) => `${c} >= current_date`, "today");
+  else if (/\byesterday\b/.test(text)) addDate((c) => `${c} >= current_date - 1 AND ${c} < current_date`, "yesterday");
+  else if (/\bthis (month|year|week)\b/.test(text)) { const u = text.match(/\bthis (month|year|week)\b/)[1]; addDate((c) => `${c} >= date_trunc('${u}', current_date)`, `this ${u}`); }
+  else if ((m = text.match(new RegExp(`\\b(?:in|during)\\s+(${MONTHS.join("|")})\\s+(\\d{4})\\b`)))) {
+    const mo = String(MONTHS.indexOf(m[1]) + 1).padStart(2, "0"), start = `${m[2]}-${mo}-01`;
+    addDate((c) => `${c} >= '${start}' AND ${c} < date '${start}' + interval '1 month'`, `${m[1]} ${m[2]}`);
+  } else if ((m = text.match(/\b(?:in|during)\s+(\d{4})\b/))) addDate((c) => `${c} >= '${m[1]}-01-01' AND ${c} < '${+m[1] + 1}-01-01'`, `in ${m[1]}`);
+  else if ((m = text.match(/\bsince\s+(\d{4}-\d{2}-\d{2}|\d{4})\b/))) { const d = m[1].length === 4 ? `${m[1]}-01-01` : m[1]; addDate((c) => `${c} >= '${d}'`, m[0].trim()); }
+  else if ((m = text.match(/\bbefore\s+(\d{4}-\d{2}-\d{2}|\d{4})\b/))) { const d = m[1].length === 4 ? `${m[1]}-01-01` : m[1]; addDate((c) => `${c} < '${d}'`, m[0].trim()); }
+  if (read.some((r) => /current_date|-01/.test(r.meaning))) made.push("Dates are compared as ranges on the raw column (never date(column) = …), so an index on the date column can be used.");
+
+  // existence: never ordered / who ordered
+  let exists = null;
+  if (/\b(never (ordered|bought|purchased)|no orders|without (any )?orders|haven'?t (ordered|bought)|have not (ordered|bought)|did ?n'?t (order|buy)|not ordered|zero orders)\b/.test(text)) exists = "not";
+  else if (subject && subject !== "orders" && /\b(who (have )?(ordered|bought|purchased|placed)|that (ordered|bought)|with (an? )?orders?|have orders|bought|purchased|ordered)\b/.test(text)) exists = "yes";
+
+  if (!subject) {
+    const anyT = Object.keys(where)[0] || (measures[0] && measures[0].needs[0]);
+    subject = group && group.t ? group.t : anyT;
+  }
+  if (!subject) throw new Rejected(`I couldn't tell which table you mean. Mention one of: ${Object.keys(TYPES).join(", ")}. Or switch on AI mode below.`);
+  note(tables.length ? tables[0].word : subject, `main table: ${subject}`);
+
+  // ---- assemble
+  const S = subject, sa = ALIAS[S];
+  const aggregated = measures.length > 0 && !(measures.length === 1 && measures[0].needs[0] === S && measures[0].key !== "col" && !group);
+  const needAgg = measures.filter((x) => x.needs[0] !== S || x.key === "col" || group);
+  const joins = [], joined = new Set([S]);
+  const joinTo = (t) => {
+    if (joined.has(t)) return true;
+    const path = joinPath(S, t); if (!path) return false;
+    for (const step of path) if (!joined.has(step.to)) { joins.push(`JOIN ${step.to} ${ALIAS[step.to]} ON ${onClause(step.on)}`); joined.add(step.to); }
+    return true;
+  };
+  const wh = [...(where[S] || [])];
+  // Tables reached through a one-to-many link become EXISTS when nothing is summed over them (no duplicates, no DISTINCT).
+  const viaExists = {};
+  for (const t of Object.keys(where)) {
+    if (t === S) continue;
+    const path = joinPath(S, t);
+    if (!path) continue;
+    const fansOut = path.some((p) => p.dir === "many");
+    const summed = needAgg.some((x) => x.needs.some((n) => n === t || (joinPath(S, n) || []).some((p) => p.to === t) || path.some((p) => p.to === n)));
+    if (fansOut && !summed && !(group && group.kind === "col" && group.t === t)) viaExists[t] = path;
+    else { joinTo(t); wh.push(...where[t]); }
+  }
+  for (const x of needAgg) for (const n of x.needs) joinTo(n);
+  if (group && (group.kind === "col" || group.kind === "entity")) joinTo(group.t);
+  if (group && group.kind === "time") joinTo(dt || "orders");
+
+  const existsSql = (path, conds, neg) => {
+    const [first, ...rest] = path;
+    const body = [`SELECT 1 FROM ${first.to} ${ALIAS[first.to]}`, ...rest.map((p) => `JOIN ${p.to} ${ALIAS[p.to]} ON ${onClause(p.on)}`)].join(" ");
+    return `${neg ? "NOT " : ""}EXISTS (${body}\n    WHERE ${[onClause(first.on), ...conds].join(" AND ")})`;
+  };
+  if (Object.keys(viaExists).length) {
+    const deepest = Object.entries(viaExists).sort((a, b) => b[1].length - a[1].length)[0][1];
+    const conds = Object.keys(viaExists).flatMap((t) => where[t]);
+    wh.push(existsSql(deepest, conds, exists === "not"));
+    made.push(exists === "not" ? "NOT EXISTS instead of NOT IN or LEFT JOIN … IS NULL: NULL-safe and runs as an anti-join." : "EXISTS instead of JOIN + DISTINCT: each row is checked once and no duplicates are created.");
+    exists = null;
+  }
+  if (exists && TYPES.orders && S !== "orders") {
+    const path = joinPath(S, "orders");
+    if (path) { wh.push(existsSql(path, [], exists === "not")); made.push(exists === "not" ? "NOT EXISTS instead of NOT IN: NULL-safe and runs as an anti-join." : "EXISTS instead of JOIN + DISTINCT: no duplicate rows to remove."); note(exists === "not" ? "never ordered" : "ordered", `${exists === "not" ? "NOT " : ""}EXISTS an order`); }
+  }
+
+  // select list
+  const pick = (t) => { const cs = Object.keys(TYPES[t]); const pk = pkOf(t); const nm = NAME_COLS.filter((c) => cs.includes(c)).slice(0, 2);
+    const extra = cs.filter((c) => c !== pk && !nm.includes(c) && !/_id$/.test(c)).slice(0, nm.length ? 3 : 4); return [pk, ...nm, ...extra].filter((c) => cs.includes(c)); };
+  let select = [], groupBy = [], orderBy = [];
+  if (group) {
+    let dim;
+    if (group.kind === "time") { const t = dt || "orders"; dim = `date_trunc('${group.unit}', ${ALIAS[t]}.${dateCol(t)})`; select.push(`${dim}::date AS ${group.unit}`); groupBy.push(dim); orderBy.push(`${group.unit}`); }
+    else if (group.kind === "col") { dim = `${ALIAS[group.t]}.${group.c}`; select.push(dim); groupBy.push(dim); }
+    else { const t = group.t, nm = NAME_COLS.find((c) => TYPES[t][c]); select.push(`${ALIAS[t]}.${pkOf(t)}`); if (nm) select.push(`${ALIAS[t]}.${nm}`); groupBy.push(`${ALIAS[t]}.${pkOf(t)}`); }
+    const aggs = needAgg.length ? needAgg : [{ sql: "COUNT(*)", alias: `${single(S)}_count`, label: "count" }];
+    select.push(...aggs.map((x) => `${x.sql} AS ${x.alias}`));
+    if (dir || limit || group.kind !== "time") orderBy = [`${aggs[0].alias} ${dir || "DESC"}`];
+    note("by " + (group.unit || group.c || group.t), `GROUP BY ${groupBy.join(", ")}`);
+  } else if (isCount && !needAgg.length) {
+    select = ["count(*) AS " + (S === "orders" ? "order_count" : `${single(S)}_count`)];
+  } else {
+    select = pick(S).map((c) => `${sa}.${c}`);
+    if (!needAgg.length) for (const t of Object.keys(where)) if (t !== S && joined.has(t) && !viaExists[t])
+      for (const c of Object.keys(TYPES[t]).filter((c) => TYPES[t][c] !== "date" && where[t].some((w) => w.includes(`${ALIAS[t]}.${c}`)))) if (!select.includes(`${ALIAS[t]}.${c}`)) select.push(`${ALIAS[t]}.${c}`);
+    if (needAgg.length) {
+      select.push(...needAgg.map((x) => `${x.sql} AS ${x.alias}`));
+      groupBy = [`${sa}.${pkOf(S)}`, ...select.filter((s) => !s.includes("(") && !s.startsWith(sa + "."))];
+      made.push(`GROUP BY ${sa}.${pkOf(S)} only: PostgreSQL knows the other ${S} columns depend on the primary key.`);
+      orderBy = [`${needAgg[0].alias} ${dir || "DESC"}`];
+    } else {
+      const sortCol = /\b(latest|newest|recent|recently|oldest|earliest|first|last)\b/.test(text) && dateCol(S) ? dateCol(S)
+        : dir && ["total", "price", "amount", "quantity", "unit_price"].find((c) => TYPES[S][c]);
+      if (sortCol) { orderBy = [`${sa}.${sortCol} ${dir || "DESC"}`]; if (!select.includes(`${sa}.${sortCol}`)) select.push(`${sa}.${sortCol}`); }
+    }
+    if (!limit && !isCount) { limit = 100; made.push("LIMIT 100 added so the page never pulls the whole table; raise it or paginate if you need more."); }
+  }
+  if (having.length && !groupBy.length && !group) { /* HAVING without grouping: group by the subject */ groupBy = [`${sa}.${pkOf(S)}`]; }
+  if (select.every((s) => !s.includes("*"))) made.unshift("Only the needed columns are selected (no SELECT *).");
+
+  const lines = [`SELECT ${select.join(",\n       ")}`, `FROM ${S} ${sa}`, ...joins];
+  if (wh.length) lines.push(`WHERE ${wh.join("\n  AND ")}`);
+  if (groupBy.length) lines.push(`GROUP BY ${groupBy.join(", ")}`);
+  if (having.length) lines.push(`HAVING ${having.join(" AND ")}`);
+  if (orderBy.length) lines.push(`ORDER BY ${orderBy.join(", ")}`);
+  if (limit && !(isCount && !group)) lines.push(`LIMIT ${limit}`);
+  const sql = lines.join("\n");
+  if (dir || userLimit) note(dir ? (dir === "DESC" ? "most / top / latest" : "least / lowest / oldest") + (userLimit ? ` ${userLimit}` : "") : `first ${userLimit}`, [orderBy.length ? `ORDER BY ${orderBy.join(", ")}` : "", userLimit ? `LIMIT ${userLimit}` : ""].filter(Boolean).join(" "));
+  return { sql, read, made: [...new Set(made)], engine: "rules" };
+}
+
+/* ---------------------------------------------------------------- scenario → SQL (AI, visitor's own key) */
+function schemaText() {
+  return Object.entries(TYPES).map(([t, cols]) => `${t}(${Object.entries(cols).map(([c, ty]) => `${c} ${ty}`).join(", ")})` +
+    (FKS.filter((f) => f[0] === t).map((f) => ` -- ${t}.${f[1]} references ${f[2]}.${pkOf(f[2])}`).join(""))).join("\n") +
+    "\nKnown values: " + Object.entries(VALUES).map(([k, v]) => `${k} in (${[...new Set(Object.values(v))].slice(0, 12).join(", ")})`).join("; ");
+}
+async function buildWithAI(scenario, provider, key, model) {
+  const system = `You turn a plain-English request into ONE optimized PostgreSQL SELECT for this schema:\n${schemaText()}\n
+Rules: read-only SELECT only; list explicit columns (never SELECT *); compare date columns as ranges (col >= x AND col < y), never wrap a filtered column in a function;
+use EXISTS / NOT EXISTS instead of IN / NOT IN (subquery) and instead of JOIN + DISTINCT; no correlated subqueries in the SELECT list (join and GROUP BY instead);
+GROUP BY the primary key; add LIMIT 100 to unbounded lists. Reply with JSON only: {"sql": "...", "explanation": ["short point", ...]}`;
+  let res, data;
+  try {
+    if (provider === "anthropic") {
+      res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+        body: JSON.stringify({ model, max_tokens: 1200, system, messages: [{ role: "user", content: scenario }] }) });
+      data = await res.json();
+      if (!res.ok) throw new Error(data.error ? data.error.message : res.statusText);
+      data = data.content.map((b) => b.text || "").join("");
+    } else {
+      res = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: scenario }] }) });
+      data = await res.json();
+      if (!res.ok) throw new Error(data.error ? data.error.message : res.statusText);
+      data = data.choices[0].message.content;
+    }
+  } catch (e) {
+    if (e instanceof TypeError) throw new Rejected("Couldn't reach the AI service from this page. Some previews block outside requests; it works on your own site (GitHub Pages or localhost).");
+    throw new Rejected("The AI service answered with an error: " + (e.message || e));
+  }
+  const json = JSON.parse((data.match(/\{[\s\S]*\}/) || ["{}"])[0]);
+  if (!json.sql) throw new Rejected("The AI didn't return a query. Try rewording the scenario.");
+  return { sql: json.sql.trim().replace(/;\s*$/, ""), read: [], made: json.explanation || [], engine: "ai" };
+}
+
+/* ---------------------------------------------------------------- scenario UI */
+const SCENARIOS = [
+  "Customers from India who spent more than 1000 in the last 90 days",
+  "Top 5 products by revenue this year",
+  "How many orders were cancelled last month",
+  "Customers who never ordered",
+  "Total sales by category",
+  "Orders per month in 2026",
+  "Latest 20 pending orders over 500",
+  "Customers from Japan who bought electronics",
+  "Average order value by country",
+];
+function setMode(m) {
+  const scn = m === "scn";
+  $("#m-scn").setAttribute("aria-selected", String(scn)); $("#m-sql").setAttribute("aria-selected", String(!scn));
+  $("#p-scn").hidden = !scn; $("#p-sql").hidden = scn;
+  $("#labmsg").innerHTML = "";
+}
+$("#m-scn").onclick = () => { setMode("scn"); $("#optout").innerHTML = ""; $("#results").innerHTML = ""; };
+$("#m-sql").onclick = () => { setMode("sql"); $("#results").innerHTML = ""; runOptimize(); };
+const scnex = $("#scnex");
+SCENARIOS.forEach((t) => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = t;
+  b.onclick = () => { $("#scn").value = t; buildScenario(); };
+  scnex.appendChild(b);
+});
+try { const k = sessionStorage.getItem("qw-ai-key"); if (k) { $("#ai-key").value = k; } } catch { /* storage unavailable */ }
+$("#ai-provider").onchange = () => { $("#ai-model").value = $("#ai-provider").value === "anthropic" ? "claude-sonnet-5-5" : "gpt-4.1-mini"; };
+$("#ai-key").oninput = () => { try { sessionStorage.setItem("qw-ai-key", $("#ai-key").value); } catch { /* ignore */ } };
+
+let lastScn = null;
+async function buildScenario() {
+  const btn = $("#build"); $("#labmsg").innerHTML = ""; $("#results").innerHTML = "";
+  const text = $("#scn").value, key = $("#ai-key").value.trim();
+  btn.disabled = true; btn.textContent = key ? "Asking the AI…" : "Building…";
+  try {
+    let r = key ? await buildWithAI(text, $("#ai-provider").value, key, $("#ai-model").value.trim()) : buildFromScenario(text);
+    validate(r.sql);
+    const o = optimize(r.sql);                                    // second pass: catches anything the first pass missed
+    if (o.sql !== r.sql.trim().replace(/;\s*$/, "")) { r.made = [...r.made, ...o.changes.map((c) => c.title + ".")]; r.sql = o.sql; }
+    r.indexes = o.indexes; r.notes = o.notes.filter((n) => !/SELECT list|No WHERE/.test(n.title));
+    if (db) {                                                     // make sure PostgreSQL accepts it
+      try { await withDb(() => q(`EXPLAIN ${r.sql}`)); r.valid = true; }
+      catch (e) { if (!/:last_seen/.test(r.sql)) throw new Rejected("PostgreSQL couldn't run the SQL built from this scenario (" + (e.message || e) + "). Try rewording it" + (key ? "." : ", or use AI mode.")); }
+    }
+    lastScn = { ...r, scenario: text };
+    renderScenario(lastScn);
+  } catch (e) {
+    $("#optout").innerHTML = "";
+    $("#labmsg").innerHTML = `<div class="err">${esc(e instanceof Rejected ? e.message : "Couldn't build SQL from that: " + (e.message || e))}</div>`;
+  } finally { btn.disabled = false; btn.textContent = "Build optimized SQL"; }
+}
+function renderScenario(r) {
+  const ddl = r.indexes.map(indexDDL).join("\n");
+  $("#optout").innerHTML = `<div class="optcard">
+    <div class="opthead"><b>Optimized SQL for: “${esc(r.scenario.trim())}”</b>
+      <span class="small" style="color:var(--ink2)">${r.engine === "ai" ? "Written by AI, checked by QueryWise" : "Built by QueryWise rules, instant"}</span></div>
+    <div class="optbody">
+      <h4>Your optimized query <button type="button" class="copy" data-copy="sql">Copy</button></h4>
+      <pre class="code-out after">${esc(r.sql)}</pre>
+      ${ddl ? `<h4 style="margin-top:16px">Indexes to create <button type="button" class="copy" data-copy="ddl">Copy</button></h4><pre class="code-out">${esc(ddl)}</pre>` : ""}
+      ${r.read.length ? `<h4 style="margin-top:16px">How QueryWise read your scenario</h4><ul class="readlist">${r.read.map((x) => `<li><span class="ph">${esc(x.phrase)}</span><span aria-hidden="true">→</span><code>${esc(x.meaning)}</code></li>`).join("")}</ul>` : ""}
+      ${r.made.length || r.indexes.length ? `<h4 style="margin-top:16px">Why it's fast</h4><ul class="changes">
+        ${r.made.map((m) => `<li>${esc(m)}</li>`).join("")}
+        ${r.indexes.map((i) => `<li><b>Index on ${esc(i.table)} (${esc(i.cols.join(", "))})<span class="tag idx">index</span></b>${esc(i.why)}</li>`).join("")}
+        ${r.notes.map((n) => `<li><b>${esc(n.title)}<span class="tag note">check</span></b>${esc(n.why)}</li>`).join("")}</ul>` : ""}
+      <div class="btnrow">
+        <button type="button" class="go" id="scn-run" ${db ? "" : "disabled"}>Run it on the sample data</button>
+        <button type="button" class="ghost" id="scn-race" ${db && r.indexes.length ? "" : "disabled"}>Race the indexes</button>
+        <button type="button" class="ghost" id="scn-edit">Edit in the SQL tab</button>
+      </div>
+      <div id="scn-rows"></div>
+      ${db ? "" : `<p class="prove">Running and racing need the live database, which isn't available in this browser right now. The SQL above doesn't need it.</p>`}
+    </div></div>`;
+  $("#optout").querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy === "sql" ? r.sql : ddl); b.textContent = "Copied"; } catch { b.textContent = "Select and copy"; }
+    setTimeout(() => (b.textContent = "Copy"), 1800);
+  });
+  $("#scn-edit").onclick = () => { $("#sql").value = r.sql; setMode("sql"); runOptimize(); };
+  $("#scn-race").onclick = () => { $("#sql").value = r.sql; $("#fix-sql").value = ""; $("#fix-idx").value = ""; race(); };
+  $("#scn-run").onclick = async () => {
+    const box = $("#scn-rows");
+    if (/:last_seen/.test(r.sql)) { box.innerHTML = `<p class="small">Replace the :last_seen placeholder with a real value to run this query.</p>`; return; }
+    box.innerHTML = `<p class="small" style="color:var(--ink2)">Running…</p>`;
+    try {
+      const t0 = performance.now();
+      const res = await withDb(() => db.query(`SELECT * FROM (${r.sql}) _q LIMIT 20`));
+      const ms = performance.now() - t0, cols = res.fields.map((f) => f.name);
+      box.innerHTML = `<p class="small" style="color:var(--ink2);margin:14px 0 0">${res.rows.length ? `First ${res.rows.length} row${res.rows.length === 1 ? "" : "s"}` : "No rows match"} · ${fms(ms)}</p>` +
+        (res.rows.length ? `<div class="scroll"><table class="preview"><thead><tr>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead><tbody>` +
+        res.rows.map((row) => `<tr>${cols.map((c) => `<td>${esc(row[c] instanceof Date ? row[c].toISOString().slice(0, 10) : row[c])}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>` : "");
+    } catch (e) { box.innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+  };
+}
+$("#build").onclick = buildScenario;
+$("#scn").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); buildScenario(); } });
+
+/* ---------------------------------------------------------------- race UI */
+const LO = Math.log10(0.002), HI = Math.log10(10000);
+const pos = (ms) => Math.max(0.8, (Math.log10(Math.max(ms, 0.002)) - LO) / (HI - LO) * 100);
+const TICKS = [[0.01, "10 µs"], [0.1, "100 µs"], [1, "1 ms"], [10, "10 ms"], [100, "100 ms"], [1000, "1 s"]];
+let last = null;
+
+function laneHTML(r, i) {
+  const sub = r.status ? (r.status === "baseline" ? "the original query" : r.status + (r.correct === "match" ? ", same rows" : r.correct === "differs" ? ", different rows" : "")) : (r.prog || "waiting…");
+  const run = !r.status && r.prog && !r.done;
+  return `<button type="button" class="lane ${r.status ? cls(r.status) : run ? "running" : ""}" data-i="${i}" aria-pressed="false">
+    <span class="pos">${r.status ? (r.status === "baseline" ? "—" : r.rank) : ""}</span>
+    <span class="who">${esc(r.title)}<small>${esc(sub)}</small></span>
+    <span class="track">${TICKS.map(([t]) => `<span class="tick" style="left:${pos(t)}%"></span>`).join("")}<span class="fill" data-w="${r.median != null ? pos(r.median) : 0}"></span></span>
+    <span class="time">${r.error ? "failed" : r.median != null ? fms(r.median) : ""}</span></button>`;
+}
+function grow(root) { requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll(".fill").forEach((f) => (f.style.width = f.dataset.w + "%")))); }
+
+async function race() {
+  const out = $("#results"), msg = $("#labmsg"); msg.innerHTML = ""; $("#copyrep").hidden = true;
+  let sql;
+  try { sql = validate($("#sql").value); } catch (e) { msg.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  const extraSql = $("#fix-sql").value.trim(), extraIdx = $("#fix-idx").value.split("\n").map((s) => s.trim()).filter(Boolean);
+  let custom = null;
+  try {
+    if (extraSql || extraIdx.length) custom = { id: "yours", kind: "custom", title: extraSql ? (extraIdx.length ? "Your rewrite + index" : "Your rewrite") : "Your index", sql: extraSql ? validate(extraSql) : sql, setup: extraIdx.map(validateSetup), why: "The fix you added." };
+  } catch (e) { msg.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  $("#go").disabled = true;
+  out.innerHTML = `<div class="board"><div class="racecol"><div class="racehead"><b>Reading the plan…</b><span class="progress" id="prog"></span></div></div></div>`;
+  try {
+    await withDb(async () => {
+      const det = deterministic(sql);
+      let first;
+      try { first = analyzePlan(await explain(sql, true)); }
+      catch (e) { throw new Rejected(e.message); }
+      const findings = [...sqlFindings(sql), ...first.findings];
+      const runs = Math.max(3, Math.min(+$("#runs").value, Math.floor(4000 / Math.max(first.ms, 0.01))));
+      const cands = [{ id: "original", kind: "original", title: "Original query", sql, setup: [], why: "The query as you wrote it." }];
+      first.suggestions.forEach((s, i) => cands.push({ id: "ix" + i, kind: "index", title: `Index on ${s.table} (${s.cols.join(", ")})`, sql, setup: [s.ddl], why: s.reason + "." }));
+      if (first.suggestions.length > 1) cands.push({ id: "ixall", kind: "index", title: `All ${first.suggestions.length} suggested indexes`, sql, setup: first.suggestions.map((s) => s.ddl), why: "Every suggested index together." });
+      for (const [i, rw] of rewrites(sql).filter((r) => !r.setup.some((x) => /pg_trgm/i.test(x))).entries()) {
+        cands.push({ id: "rw" + i, kind: rw.kind || "rewrite", title: rw.title, sql: rw.sql, setup: rw.setup, why: rw.why });
+        if (!rw.setup.length) {
+          try { const p = analyzePlan(await explain(rw.sql)); if (p.suggestions.length) cands.push({ id: "rwx" + i, kind: "rewrite+index", title: rw.title + " + index", sql: rw.sql, setup: p.suggestions.map((s) => s.ddl), why: rw.why + " Combined with the index the rewrite needs." }); } catch (e) { /* rewrite failed to plan; it will show as an error */ }
+        }
+      }
+      if (custom) cands.push(custom);
+      const seen = new Set(), list = cands.filter((c) => { const k = c.sql.replace(/\s+/g, " ").toLowerCase() + "|" + c.setup.join("|").toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+
+      out.innerHTML = `<div class="board"><div class="racecol"><div class="racehead"><b>${list.length} candidates · ${runs} timed runs each</b><span class="progress" id="prog"></span></div>
+        <div class="scale" aria-hidden="true">${TICKS.map(([v, l]) => `<span style="left:${pos(v)}%">${l}</span>`).join("")}</div><div id="lanes"></div></div><aside class="detail" id="detail"><p class="small" style="color:var(--ink2)">Each candidate runs in its own transaction, then everything is rolled back.</p></aside></div>`;
+      const lanes = $("#lanes"); const draw = () => { lanes.innerHTML = list.map(laneHTML).join(""); grow(lanes); };
+      draw();
+      const results = [];
+      for (const [i, c] of list.entries()) {
+        $("#prog").textContent = `Running ${i + 1} of ${list.length}`;
+        c.prog = "starting…"; draw();
+        const r = await runCandidate(c, runs, det, (p) => { c.prog = p; const el = lanes.children[i]; if (el) el.querySelector("small").textContent = p; });
+        Object.assign(c, r, { done: true, prog: r.error ? "failed" : "done" });
+        results.push(c); draw(); await tick();
+      }
+      const rec = rank(results, det);
+      last = { sql, results, rec, findings, runs, det };
+      renderFinal(last);
+    });
+  } catch (e) {
+    out.innerHTML = ""; msg.innerHTML = `<div class="err">${esc(e instanceof Rejected ? e.message : "Something went wrong: " + (e.message || e))}</div>`;
+  } finally { $("#go").disabled = false; }
+}
+
+function planHTML(n) {
+  const t = n.type === "Seq Scan" ? "seq" : /Index/.test(n.type) ? "idx" : "";
+  const meta = [n.est != null && n.act != null ? `est ${n.est.toLocaleString()} → ${n.act.toLocaleString()} rows` : "", n.loops > 1 ? `× ${n.loops.toLocaleString()} loops` : "", n.removed ? `removed ${n.removed.toLocaleString()}` : ""].filter(Boolean).join(" · ");
+  return `<div class="node"><span class="l ${t}">${esc(n.type === "Seq Scan" || /Index/.test(n.type) ? n.label : n.label)}</span> <span class="m">${esc(meta)}</span>${n.cond ? `<div class="m">${esc(n.cond)}</div>` : ""}${n.children.map(planHTML).join("")}</div>`;
+}
+
+function renderFinal(L) {
+  const { results: rs, rec } = L, win = rs.find((r) => r.id === rec.winner), base = rs.find((r) => r.id === "original"), real = win && win.id !== "original";
+  $("#results").innerHTML = `
+    <div class="board"><div class="racecol">
+      <div class="racehead"><b>Final standings</b><span class="progress">${rs.length} candidates · ${L.runs} runs each · median time, log scale</span></div>
+      <div class="scale" aria-hidden="true">${TICKS.map(([v, l]) => `<span style="left:${pos(v)}%">${l}</span>`).join("")}</div>
+      <div id="lanes" role="group" aria-label="Candidates. Select one for details.">${rs.map(laneHTML).join("")}</div>
+      <div class="verdict ${real ? "" : "none"}"><div class="x">${real ? fx(win.speedup) : "keep"}</div><div><b>${esc(rec.summary)}</b>${rec.reason ? `<div class="small" style="color:var(--ink2);margin-top:4px">${esc(rec.reason)}</div>` : ""}</div></div>
+    </div><aside class="detail" id="detail"></aside></div>
+    <div class="more">
+      <div class="box"><h3>Why the original is slow</h3>${L.findings.length ? L.findings.map((f) => `<div class="finding"><b>${esc(f.title)}<span class="sev ${f.severity}">${f.severity}</span></b>${esc(f.detail).replace(/`([^`]+)`/g, "<code>$1</code>")}<div class="fix">${esc(f.fix)}</div></div>`).join("") : `<p class="small" style="color:var(--ink2)">No specific problems found. The plan already looks reasonable.</p>`}</div>
+      <div class="box"><h3>Plan: original${real ? " vs. winner" : ""}</h3><div class="plan">${planHTML(base.tree)}</div>${real ? `<hr style="border:0;border-top:1px solid var(--rule);margin:12px 0"><div class="plan">${planHTML(win.tree)}</div>` : ""}</div>
+    </div>
+    <ul class="method">
+      <li>${L.runs} timed samples per candidate after a warm-up. Each sample runs the query in a batch inside PostgreSQL (reading every row) and averages it, so even microsecond queries are measured accurately.</li>
+      <li>Each candidate ran in its own transaction: indexes were built inside it and rolled back afterwards.</li>
+      <li>${L.det ? "Result rows were compared with the original as unordered row hashes." : "Results weren't compared: the query is non-deterministic."}</li>
+      <li>Candidates within 25% of the fastest count as equal; the one adding the least index storage wins.</li></ul>`;
+  const lanes = $("#lanes");
+  lanes.querySelectorAll(".lane").forEach((b) => (b.onclick = () => pick(+b.dataset.i)));
+  grow(lanes);
+  pick(0);
+  $("#copyrep").hidden = false;
+}
+function pick(i) {
+  const r = last.results[i], base = last.results.find((x) => x.id === "original");
+  document.querySelectorAll("#lanes .lane").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.i === i)));
+  const code = [...r.setup.map((s) => s + ";"), r.sql !== base.sql ? (r.setup.length ? "\n" : "") + r.sql : ""].join("\n").trim();
+  $("#detail").innerHTML = `<h3>${esc(r.title)}</h3>
+    <span class="st ${cls(r.status)}">${esc(r.status)}</span>${r.correct && r.correct !== "reference" ? `<span class="st ${r.correct}">${r.correct === "match" ? "same rows" : r.correct === "skipped" ? "rows not compared" : r.correct}</span>` : ""}
+    <p class="small" style="color:var(--ink2);margin:0">${esc(r.why)}</p>
+    ${r.error ? `<div class="err">${esc(r.error)}</div>` : `<div class="nums"><div>median<b>${fms(r.median)}</b></div><div>p95<b>${fms(r.p95)}</b></div>
+      <div>speedup<b>${r.id === "original" ? "1.0×" : fx(r.speedup)}</b></div><div>index storage<b>${fmb(r.index_bytes)}</b></div>
+      <div>build time<b>${r.build_ms ? fms(r.build_ms) : "—"}</b></div><div>full scans<b style="font-size:13.5px">${esc(r.seq.join(", ") || "none")}</b></div></div>`}
+    ${r.risks.length ? `<b class="small">Trade-offs</b><ul>${r.risks.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${code ? `<pre>${esc(code)}</pre>` : ""}`;
+}
+function report(L) {
+  const base = L.results.find((r) => r.id === "original"), win = L.results.find((r) => r.id === L.rec.winner);
+  const lines = ["# QueryWise optimization report", "", "## Query", "", "```sql", L.sql, "```", "", "## Recommendation", "", `**${L.rec.summary}**`, ""];
+  if (L.rec.reason) lines.push(L.rec.reason, "");
+  if (win && win.id !== "original") { lines.push("```sql", ...win.setup.map((s) => s + ";"), ...(win.sql !== base.sql ? ["", win.sql] : []), "```", ""); }
+  lines.push("## Why the original is slow", "", ...(L.findings.length ? L.findings.map((f) => `- **${f.title}** (${f.severity}): ${f.detail} → ${f.fix}`) : ["- No specific problems found."]), "");
+  lines.push("## Candidates", "", "| # | Candidate | Status | Median | p95 | Speedup | Rows | Index storage |", "|---|---|---|---|---|---|---|---|");
+  for (const r of L.results) lines.push(`| ${r.rank} | ${r.title} | ${r.status} | ${fms(r.median)} | ${fms(r.p95)} | ${r.id === "original" ? "1.0×" : fx(r.speedup)} | ${r.correct} | ${fmb(r.index_bytes)} |`);
+  lines.push("", "## Trade-offs", "");
+  for (const r of L.results) if (r.risks.length || r.error) lines.push(`**${r.title}**`, ...r.risks.map((x) => `- ${x}`), ...(r.error ? [`- Failed: ${r.error}`] : []), "");
+  lines.push("## Method", "", `- ${L.runs} timed samples per candidate after a warm-up; each averages a batch of executions inside PostgreSQL.`, "- Each candidate in its own transaction, rolled back afterwards.", `- ${L.det ? "Result rows compared as unordered hashes." : "Results not compared (non-deterministic query)."}`, "- Near-ties (within 25%) go to the fix with the least index storage.");
+  return lines.join("\n");
+}
+
+/* ---------------------------------------------------------------- examples */
+const EXAMPLES = [
+  { t: "Orders for one customer", sql: "SELECT id, status, total, created_at\nFROM orders\nWHERE customer_id = 4242\nORDER BY created_at DESC;" },
+  { t: "Join on foreign keys", sql: "SELECT o.id, p.name, oi.quantity, oi.unit_price\nFROM orders o\nJOIN order_items oi ON oi.order_id = o.id\nJOIN products p ON p.id = oi.product_id\nWHERE o.customer_id = 777;" },
+  { t: "Email lookup", sql: "SELECT id, full_name\nFROM customers\nWHERE lower(email) = 'user123@example.org';" },
+  { t: "Orders on one day", sql: "SELECT count(*)\nFROM orders\nWHERE date(created_at) = current_date - 30;" },
+  { t: "Name search", sql: "SELECT id, email\nFROM customers\nWHERE full_name LIKE '%Iyer';" },
+  { t: "Deep pagination", sql: "SELECT id, total\nFROM orders\nORDER BY id\nLIMIT 20 OFFSET 80000;", fix: "SELECT id, total\nFROM orders\nWHERE id > 80000\nORDER BY id\nLIMIT 20;" },
+  { t: "NOT IN", sql: "SELECT id, email\nFROM customers\nWHERE id NOT IN (SELECT customer_id FROM orders WHERE status = 'cancelled');" },
+  { t: "Order count per customer", sql: "SELECT c.id, c.full_name,\n       (SELECT count(*) FROM orders o WHERE o.customer_id = c.id) AS orders\nFROM customers c\nWHERE c.country = 'IN'\nLIMIT 100;" },
+];
+const ex = $("#examples");
+EXAMPLES.forEach((e, i) => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = e.t; b.setAttribute("aria-pressed", "false");
+  b.onclick = () => { ex.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true");
+    $("#sql").value = e.sql; $("#fix-sql").value = e.fix || ""; $("#fix-idx").value = ""; $("#ownfix").open = false; $("#labmsg").innerHTML = ""; $("#results").innerHTML = ""; runOptimize(); };
+  ex.appendChild(b);
+});
+ex.querySelectorAll(".chip")[1].click();
+quiet = false;
+setMode("scn"); $("#optout").innerHTML = ""; $("#scn").value = SCENARIOS[0]; buildScenario();
+
+$("#go").onclick = race;
+$("#opt").onclick = runOptimize;
+$("#sql").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) runOptimize(); });
+$("#copyrep").onclick = async () => {
+  try { await navigator.clipboard.writeText(report(last)); $("#copyrep").textContent = "Report copied"; }
+  catch { $("#copyrep").textContent = "Copy blocked by the browser"; }
+  setTimeout(() => ($("#copyrep").textContent = "Copy report"), 2200);
+};
+$("#runsetup").onclick = async () => {
+  const sql = $("#setup").value.trim(), b = $("#runsetup");
+  if (!sql || !db) return;
+  b.disabled = true; b.textContent = "Running…";
+  try { await withDb(() => db.exec(sql)); await withDb(() => db.exec("ANALYZE")); b.textContent = "Done — tables updated"; loadSchema(); }
+  catch (e) { b.textContent = "Error: " + (e.message || e).slice(0, 80); }
+  setTimeout(() => { b.textContent = "Run setup SQL"; b.disabled = false; }, 2600);
+};
+
+/* ---------------------------------------------------------------- workload calculator + recorded data */
+const msScale = (v) => Math.pow(10, -1 + (v / 100) * 4.5), nScale = (v) => Math.round(Math.pow(10, (v / 100) * 5));
+const fdur = (ms) => ms < 1000 ? `${Math.round(ms)} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : ms < 3600000 ? `${(ms / 60000).toFixed(1)} min` : `${(ms / 3600000).toFixed(1)} h`;
+function calc() {
+  const a = { ms: msScale(+$("#a-ms").value), n: nScale(+$("#a-n").value) }, b = { ms: msScale(+$("#b-ms").value), n: nScale(+$("#b-n").value) };
+  $("#a-ms-o").textContent = fms(a.ms); $("#a-n-o").textContent = a.n.toLocaleString(); $("#b-ms-o").textContent = fms(b.ms); $("#b-n-o").textContent = b.n.toLocaleString();
+  const ta = a.ms * a.n, tb = b.ms * b.n, mx = Math.max(ta, tb);
+  [["#tot-a", ta], ["#tot-b", tb]].forEach(([id, t]) => { $(id + " .bar div").style.width = Math.max(1, t / mx * 100) + "%"; $(id + " output").textContent = fdur(t) + "/day"; $(id).classList.toggle("first", t === mx); });
+  const ratio = mx / Math.max(Math.min(ta, tb), 0.001);
+  $("#callout").textContent = ratio < 1.15 ? "They cost about the same: fix the easier one first." : `Fix Query ${ta > tb ? "A" : "B"} first: it costs ${ratio < 10 ? ratio.toFixed(1) : Math.round(ratio).toLocaleString()}× more database time per day${(ta > tb) === (a.ms < b.ms) ? ", even though each call is faster." : "."}`;
+}
+["#a-ms", "#a-n", "#b-ms", "#b-n"].forEach((id) => $(id).addEventListener("input", calc)); calc();
+const COLORS = ["#EF5B32", "#3B74E0", "#14B88E", "#7A5AB8", "#E0A21B", "#5E8C9E"];
+{
+  const qs = WORKLOAD.queries.slice(0, 6), rest = Math.max(0, 100 - qs.reduce((s, x) => s + x.impact_pct, 0));
+  $("#wl-stack").innerHTML = qs.map((x, i) => `<div style="width:${x.impact_pct}%;background:${COLORS[i]}" title="${esc(x.query)}: ${x.impact_pct}%"></div>`).join("") + (rest > 0.4 ? `<div style="width:${rest}%;background:var(--rule)"></div>` : "");
+  $("#wl-stack").setAttribute("aria-label", qs.map((x, i) => `query ${i + 1}: ${x.impact_pct}%`).join(", "));
+  $("#wl-table").innerHTML = `<thead><tr><th scope="col">Query shape</th><th scope="col" class="hide" style="text-align:right">Calls</th><th scope="col" style="text-align:right">Per call</th><th scope="col" style="text-align:right">Share</th></tr></thead><tbody>` +
+    qs.map((x, i) => `<tr><td><span class="sw" style="background:${COLORS[i]}"></span><span class="sql">${esc(x.query.length > 90 ? x.query.slice(0, 90) + "…" : x.query)}</span>${x.tournament ? `<div class="small" style="color:var(--wintx);margin-top:3px">Race winner: ${esc(x.tournament.winner.replace("shop.", ""))}, saves about ${fdur(x.tournament.potential_saving_ms)} of this</div>` : ""}</td>
+      <td class="n hide">${x.calls.toLocaleString()}</td><td class="n">${fms(x.mean_ms)}</td><td class="n"><b>${x.impact_pct}%</b></td></tr>`).join("") + "</tbody>";
+}
+
+/* ---------------------------------------------------------------- live regression guard */
+const GSQL = "SELECT id, status, total FROM orders WHERE customer_id = 4242";
+let gBase = null;
+const term = $("#term");
+const tprint = (html) => { term.innerHTML += html; term.scrollTop = term.scrollHeight; };
+const gw = (ms) => Math.max(1, (Math.log10(Math.max(ms, 0.002)) - LO) / (HI - LO) * 100);
+async function measure(sql, n = 7) {
+  const d = await explain(sql), s = await bench(sql, n);
+  const p = analyzePlan(d); return { ms: median(s), used: p.used, seq: p.seq, rows: p.rows };
+}
+async function gReset() {
+  if (db) await withDb(() => db.exec("DROP INDEX IF EXISTS qw_demo_customer_idx"));
+  gBase = null; ["#gs1", "#gs2", "#gs3"].forEach((id) => $(id).classList.remove("done"));
+  $("#g1").disabled = !db; $("#g2").disabled = true; $("#g3").disabled = true;
+  $("#gb").style.width = "0"; $("#gn").style.width = "0"; $("#gbo").textContent = "—"; $("#gno").textContent = "—";
+  term.innerHTML = `<span class="dim">${db ? "Database ready. Start with step 1." : "Waiting for the database to start…"}</span>`;
+}
+$("#g0").onclick = gReset;
+$("#g1").onclick = async () => {
+  $("#g1").disabled = true; term.innerHTML = "";
+  tprint(`<span class="dim">$ psql -c "CREATE INDEX qw_demo_customer_idx ON orders (customer_id)"</span>\n`);
+  await withDb(async () => { await db.exec("CREATE INDEX IF NOT EXISTS qw_demo_customer_idx ON orders (customer_id); ANALYZE orders;"); });
+  tprint(`CREATE INDEX\n\n<span class="dim">$ querywise baseline save "Customer orders page"</span>\n`);
+  gBase = await withDb(() => measure(GSQL));
+  tprint(`<span class="ok">saved</span>  median ${fms(gBase.ms)} · uses ${esc(gBase.used.join(", ") || "no index")}\n`);
+  $("#gb").style.width = gw(gBase.ms) + "%"; $("#gbo").textContent = fms(gBase.ms);
+  $("#gs1").classList.add("done"); $("#g2").disabled = false;
+};
+$("#g2").onclick = async () => {
+  $("#g2").disabled = true;
+  tprint(`\n<span class="dim">$ migrate: 0042_cleanup_indexes.sql</span>\n`);
+  await withDb(() => db.exec("DROP INDEX IF EXISTS qw_demo_customer_idx"));
+  tprint(`DROP INDEX qw_demo_customer_idx\n<span class="dim">migration applied — no errors, tests pass</span>\n`);
+  $("#gs2").classList.add("done"); $("#g3").disabled = false;
+};
+$("#g3").onclick = async () => {
+  $("#g3").disabled = true;
+  tprint(`\n<span class="dim">$ python -m scripts.check_regressions</span>\n`);
+  const now = await withDb(() => measure(GSQL, 5));
+  $("#gn").style.width = gw(now.ms) + "%"; $("#gno").textContent = fms(now.ms);
+  const ratio = now.ms / gBase.ms, bad = ratio >= 1.5 && now.ms - gBase.ms >= 0.5;
+  const causes = [];
+  for (const ix of gBase.used) {
+    const [{ ok }] = await withDb(() => q("SELECT to_regclass($1) IS NOT NULL AS ok", [ix]));
+    if (!ok) causes.push(`Index ${ix} was used by the baseline but no longer exists (dropped?).`);
+    else if (!now.used.includes(ix)) causes.push(`Index ${ix} exists but the planner stopped using it; try ANALYZE.`);
+  }
+  const newSeq = now.seq.filter((s) => !gBase.seq.includes(s)); if (newSeq.length) causes.push(`New full table scan on ${newSeq.join(", ")}.`);
+  tprint(`\n${bad ? `<span class="bad">REGRESSED</span>` : `<span class="ok">ok</span>       `}  Customer orders page: ${fms(gBase.ms)} → ${fms(now.ms)} (${ratio < 10 ? ratio.toFixed(1) : Math.round(ratio).toLocaleString()}×)\n` +
+    causes.map((c) => `           - ${esc(c)}`).join("\n") + `\n\n${bad ? 1 : 0} regression(s) in 1 baseline.\n` + (bad ? `<span class="bad">exit code 1</span>  <span class="dim">(CI fails the build before it ships)</span>` : `<span class="ok">exit code 0</span>`));
+  $("#gs3").classList.add("done");
+};
+
+boot().then(() => { if (db) gReset(); });
+}
+</script>
+</body>
+</html>
